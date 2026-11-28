@@ -426,7 +426,7 @@ const IC = {
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>', ok: '<path d="M5 12l5 5 9-10"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>', pen: '<path d="M4 20l4-1 11-11-3-3L5 16l-1 4zM14 7l3 3"/>', chev: '<path d="M9 6l6 6-6 6"/>',
     cam: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', rec: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    cal: '<path d="M5 5h14v15H5zM5 9h14M9 3v4M15 3v4"/>', trend: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', img: '<path d="M4 5h16v14H4z"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/>'
+    cal: '<path d="M5 5h14v15H5zM5 9h14M9 3v4M15 3v4"/>', trend: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>', img: '<path d="M4 5h16v14H4z"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/>'
 };
 const ico = n => `<svg class="gd-i" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 
@@ -1070,7 +1070,7 @@ function gdClique(e) {
     if (a !== 'zerar' && G.limpar) G.limpar = false;
     if (a !== 'limcli' && G.limCli) { G.limCli = false; const l = GO.querySelector('[data-gd="limcli"]'); if (l) { l.textContent = 'Limpar campos'; l.classList.remove('perigo'); } }
     if (a === 'voltar') { gdVoltar(); return; }
-    if (a.startsWith('luc-')) return lucClique(a, b);
+    if (a.startsWith('luc-') || a.startsWith('pend-')) return lucClique(a, b);
     if (a === 'p1') { G.page = 1; return gdRender(); }
     if (a === 'p3') { gdSheetFechar(true); G.page = 3; G.aviso = ''; return gdRender(); }
     if (a === 'res') { G.resOpen = !G.resOpen; return gdAtualizar(); }
@@ -1758,7 +1758,7 @@ async function garantirMapa(forcar) {
     try {
         MAPA = { data: (await get(ref(db, `${BASE}/${chavePerfil()}`))).val() || {} };
         MAPA_TS = Date.now();
-    } catch (e) { if (!MAPA) MAPA = { data: {} }; }
+    } catch (e) { if (!MAPA) MAPA = { data: {}, falha: true }; }   // falha = não leu os registros: nada de pendência até ler de verdade
 }
 
 const ehDocValido = d => d && d.type !== 'orcamento' && d.type !== 'situacao' && !(d.items && d.items[0] && d.items[0].isSituation) && totalItens(d.items) > 0;
@@ -1810,6 +1810,7 @@ function pintarSlot(s) {
 function pintarHistorico() {
     if (!CONT_H || !MAPA) return;
     CONT_H.querySelectorAll('.ctw-liq-slot').forEach(pintarSlot);
+    pendRever();
 }
 
 async function decorarHistorico(container, lista) {
@@ -1818,6 +1819,8 @@ async function decorarHistorico(container, lista) {
     if (!container._liqLigado) {
         container._liqLigado = true;
         container.addEventListener('click', e => {
+            const t = e.target.closest('[data-pend-abrir]');           // tira "falta pagamento" do cartão fechado: abre a garantia para informar
+            if (t) { const d = LISTA_H.find(x => x.id === t.dataset.id); if (d) editarNaDetalhada(d); return; }
             const b = e.target.closest('[data-liq]'); if (!b) return;
             const s = b.closest('.ctw-liq-slot'); if (!s) return;
             const doc = LISTA_H.find(d => d.id === s.dataset.id); if (!doc) return;
@@ -1831,6 +1834,46 @@ async function decorarHistorico(container, lista) {
     pintarHistorico();
     lucPintar();                                  // a lista de garantias chegou (ou mudou): a busca de lucro se atualiza
 }
+
+// ── Pagamento detalhado: o que falta informar ──
+// Vale para garantia da Detalhada (ou com líquido já gravado), pelos mesmos registros que o painel "Valor líquido" do cartão usa:
+// sem registro (nos arquivos do próprio perfil) = falta informar; registro incompleto, ou com o valor da garantia mudado depois = falta corrigir.
+const PEND_ROT = { sem: 'Falta informar o pagamento', inc: 'Pagamento incompleto', desat: 'Pagamento desatualizado' };
+const PEND = { so: false, cont: null, sig: '', base: 0 };      // so = "Ver só elas" ligado; cont = contagem da lista que o filtro normal deixou passar
+function pendPag(doc) {
+    if (!MAPA || MAPA.falha || !MAPA.data || !ehDocValido(doc)) return null;
+    const rec = MAPA.data[doc.id];
+    if (!rec) return doc.detalhada && (!doc.criadoPor || sanePerfil(doc.criadoPor) === chavePerfil()) ? 'sem' : null;   // o registro de uma garantia de outro perfil mora na pasta dele: aqui não dá para dizer que falta
+    if (rec.parcial) return 'inc';
+    return Math.abs((Number(rec.totalGarantia) || 0) - totalItens(doc.items)) >= 0.01 ? 'desat' : null;
+}
+const pendSig = lista => (lista || []).filter(d => pendPag(d)).map(d => d.id).join(',');
+// A lista do Histórico (app.js) passa por aqui a cada filtro: as pendentes sobem para o começo (ou ficam só elas) e o cartão ganha a tira.
+// completa = todas as garantias carregadas: a assinatura das pendências é medida nela, para saber quando a lista precisa ser refeita.
+function pendAplicar(lista, completa) {
+    const mapa = new Map(), cont = { total: 0, sem: 0, inc: 0, desat: 0 };
+    PEND.sig = pendSig(completa); PEND.base = lista.length;
+    lista.forEach(d => { const t = pendPag(d); if (t) { mapa.set(d.id, PEND_ROT[t]); cont[t]++; cont.total++; } });
+    window._ctwGdPend = mapa; PEND.cont = cont;
+    if (!cont.total) { PEND.so = false; return lista; }
+    const antes = lista.filter(d => mapa.has(d.id));
+    return PEND.so ? antes : antes.concat(lista.filter(d => !mapa.has(d.id)));
+}
+// O pagamento de alguma garantia mudou (salvou, apagou, trocou de dono) ou os registros acabaram de chegar: refaz a lista uma vez.
+function pendRever() {
+    if (!ehDev() || !(window.ctwGdHistAtivo && window.ctwGdHistAtivo()) || !window.ctwHistRefiltrar) return;
+    if (pendSig(LISTA_H) !== PEND.sig) window.ctwHistRefiltrar();
+}
+function pendPintar(el) {
+    if (!el) return;
+    const c = PEND.cont;
+    if (!c || !c.total) { el.innerHTML = ''; return; }
+    const pl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+    const partes = [c.sem && pl(c.sem, 'sem informar', 'sem informar'), c.inc && pl(c.inc, 'incompleto', 'incompletos'), c.desat && pl(c.desat, 'desatualizado', 'desatualizados')].filter(Boolean).join(' · ');
+    el.innerHTML = `<div class="gd-pend">${ico('warn')}<div class="gd-pend-t"><b>${c.total === 1 ? '1 garantia precisa' : c.total + ' garantias precisam'} de atenção</b><small>Pagamento detalhado: ${partes}</small></div>
+      <div class="gd-pend-a"><button type="button" class="gd-pend-b" data-gd="pend-ver">${PEND.so ? 'Mostrar todas' : 'Ver só elas'}</button>${PEND.so ? `<button type="button" class="gd-pend-l" data-gd="pend-limpa">${ico('x')}Limpar</button>` : ''}</div></div>`;
+}
+window.ctwGdPendAplicar = pendAplicar;
 
 // ── Histórico da Detalhada: busca unificada (texto + período + lucro) ──
 // Texto, perfil, e-mail e PERÍODO são o filtro normal da lista do Histórico (app.js): os campos De/Até dele são a única fonte da data.
@@ -1980,8 +2023,8 @@ function lucPintar() {
             + (L.length ? '' : `<div class="gd-luc-s nada">Nenhuma venda com ${lucCrit(r)} ${P.frase}. Tente outro valor ou período.</div>`);
         if (R.fora) aviso = `${lucPlural(R.fora, 'venda sem líquido válido ficou', 'vendas sem líquido válido ficaram')} de fora (pagamento não informado, incompleto ou desatualizado).`;
         lista = L.map(lucCartao).join('');
-    } else if (tot != null) html = `<div class="gd-bq-n"><b>${tot}</b><span>${pl} ${P.frase}</span></div>`;
-    st.innerHTML = html; av.textContent = aviso; res.innerHTML = lista;
+    } else if (tot != null) html = `<div class="gd-bq-n"><b>${tot}</b><span>${PEND.so ? `de ${lucPlural(PEND.base, 'garantia', 'garantias')} ${P.frase} · só as pendentes` : `${pl} ${P.frase}`}</span></div>`;
+    st.innerHTML = html; av.textContent = aviso; res.innerHTML = lista; pendPintar(bq.querySelector('#gdPend'));
     hist.classList.toggle('gd-busca', !!r && !R.erro);          // com lucro filtrado, a lista comum sai de cena (a barra de busca continua)
     const w = document.getElementById('gdSheet'); if (w && (w.dataset.k === 'per' || w.dataset.k === 'luc')) lucSheetAtualiza(w, R, P);
 }
@@ -1995,7 +2038,7 @@ function lucMontar() {
     if (!caixa.querySelector('#gdBusca')) caixa.insertAdjacentHTML('beforeend', `<div id="gdBusca">
         <div class="gd-bq-f"><div class="gd-bq-c" id="gdBqPer"><button type="button" data-gd="luc-per" aria-haspopup="dialog">${ico('cal')}<span></span>${ico('down')}</button></div>
         <div class="gd-bq-c" id="gdBqLuc"><button type="button" data-gd="luc-luc" aria-haspopup="dialog">${ico('trend')}<span>Lucro</span>${ico('down')}</button><button type="button" class="gd-bq-x" data-gd="luc-limpa" aria-label="Tirar o filtro de lucro" hidden>${ico('x')}</button></div></div>
-        <div id="gdBqSt"></div><p class="gd-luc-w" id="gdLucAv"></p></div>`);
+        <div id="gdBqSt"></div><div id="gdPend"></div><p class="gd-luc-w" id="gdLucAv"></p></div>`);
     if (!hist.querySelector('#gdLucRes')) caixa.insertAdjacentElement('afterend', Object.assign(document.createElement('div'), { id: 'gdLucRes', className: 'gd-luc-r' }));
     lucPintar(); lucCarregar(false);
 }
@@ -2006,12 +2049,14 @@ function lucSair() {
     const c = lucInp(); if (LUC.datasAntes && c.de && c.ate) { c.de.value = LUC.datasAntes[0]; c.ate.value = LUC.datasAntes[1]; }
     const b = document.getElementById('gdBusca'); if (b) b.remove();
     Object.assign(LUC, lucZero()); LUC.seq++;
+    PEND.so = false; PEND.cont = null; PEND.sig = ''; window._ctwGdPend = null;
 }
 
 function lucClique(a, b) {
     if (a === 'luc-per') return lucSheetAbrir('per');
     if (a === 'luc-luc') return lucSheetAbrir('luc');
     if (a === 'luc-limpa') { LUC.val = ''; LUC.modo = 'mais'; LUC.aberto = null; }
+    else if (a === 'pend-ver' || a === 'pend-limpa') { PEND.so = a === 'pend-ver' && !PEND.so; if (window.ctwHistRefiltrar) window.ctwHistRefiltrar(); return; }   // a lista refeita avisa (ctw-hist-filtrado) e a barra se repinta
     else if (a === 'luc-abrir') LUC.aberto = LUC.aberto === b.dataset.id ? null : b.dataset.id;
     else {
         const x = (lucBase() || []).find(y => y.id === b.dataset.id); if (!x || !x.rec) return;

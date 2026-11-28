@@ -7769,6 +7769,7 @@ function loadBookipHistory() {
 
     // --- FUNÇÕES INTERNAS DE FILTRO ---
     function configurarFiltros() {
+        window.ctwHistRefiltrar = aplicarFiltrosCombinados;           // a Garantia detalhada refaz a lista quando o filtro dela muda
         const searchInput = document.getElementById('bookipHistorySearch');
         const de = document.getElementById('bookipDateFrom'), ate = document.getElementById('bookipDateTo');
         const painel = document.getElementById('bookipDatePanel'), limpar = document.getElementById('bookipDateClear');
@@ -7854,6 +7855,10 @@ function loadBookipHistory() {
             return matchTexto && matchData && matchPerfil && matchEmailEnvio;
         });
 
+        // Garantia detalhada (dev): garantias com pagamento detalhado por informar sobem para o começo (ou ficam só elas, se a pessoa pediu)
+        if (window.ctwEhDev && window.ctwEhDev() && window.ctwGdHistAtivo && window.ctwGdHistAtivo() && typeof window.ctwGdPendAplicar === 'function') listaFiltradaCache = window.ctwGdPendAplicar(listaFiltradaCache, listaCompletaCache);
+        else window._ctwGdPend = null;
+
         window._ctwHistIds = listaFiltradaCache.map(i => i.id);          // o que o filtro deixou passar: a contagem e o filtro de lucro da Garantia detalhada partem daqui
         document.dispatchEvent(new Event('ctw-hist-filtrado'));
         itensVisiveis = 50; // Reseta paginação ao filtrar
@@ -7874,6 +7879,7 @@ function loadBookipHistory() {
         }
 
         const devLiq = !!(window.ctwEhDev && window.ctwEhDev() && window.ctwGdHistAtivo && window.ctwGdHistAtivo());   // valor líquido (dev): só dentro da Garantia detalhada
+        const mapaPend = devLiq ? window._ctwGdPend : null;      // id → o que falta no pagamento detalhado (só nas que faltam)
 
         let html = `<div class="accordion w-100 history-accordion" id="bookipAccordion">` +
                 fatia.map(item => {
@@ -7982,7 +7988,8 @@ function loadBookipHistory() {
             const fundoCard = foiEnviado ? 'rgba(var(--primary-color-rgb), 0.08)' : 'transparent';
             
             // A Borda Esquerda é quem manda no Status (Semáforo)
-            const styleCard = `border-left: 6px solid ${corStatus}; background-color: ${fundoCard};`;
+            const pendRot = mapaPend && mapaPend.get(item.id);
+            const styleCard = `border-left: 6px solid ${corStatus}; background-color: ${fundoCard};${pendRot ? ' border-top-color: var(--chapa-warn-bd); border-right-color: var(--chapa-warn-bd); border-bottom-color: var(--chapa-warn-bd);' : ''}`;
             
             // Botões
             const classBtnEnvio = foiEnviado ? 'ctw-env-ok' : 'btn-warning';
@@ -7995,6 +8002,7 @@ function loadBookipHistory() {
 
                                     return `
             <div class="accordion-item" style="${styleCard}">
+                ${pendRot ? `<button type="button" class="ctw-pend-tira" data-pend-abrir data-id="${item.id}" data-dev-only><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg><span>${escapeHtml(pendRot)}</span><b>${pendRot.startsWith('Falta') ? 'Informar' : 'Corrigir'}</b></button>` : ''}
                 <h2 class="accordion-header" id="head-bk-${item.id}">
                     <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-bk-${item.id}">
                         
