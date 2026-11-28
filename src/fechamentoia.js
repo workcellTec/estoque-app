@@ -1836,14 +1836,14 @@ async function decorarHistorico(container, lista) {
 }
 
 // ── Pagamento detalhado: o que falta informar ──
-// Vale para garantia da Detalhada (ou com líquido já gravado), pelos mesmos registros que o painel "Valor líquido" do cartão usa:
-// sem registro (nos arquivos do próprio perfil) = falta informar; registro incompleto, ou com o valor da garantia mudado depois = falta corrigir.
-const PEND_ROT = { sem: 'Falta informar o pagamento', inc: 'Pagamento incompleto', desat: 'Pagamento desatualizado' };
+// Vale para toda garantia que a Detalhada consegue abrir (recibo, orçamento e situação ficam de fora), pelos mesmos registros que o painel "Valor líquido" do cartão usa:
+// sem registro = o pagamento nunca foi detalhado (ex.: feita pela Garantia comum, com o valor lançado inteiro); registro incompleto, ou com o valor da garantia mudado depois = falta corrigir.
+const PEND_ROT = { sem: { rot: 'Pagamento não detalhado', acao: 'Detalhar' }, inc: { rot: 'Pagamento incompleto', acao: 'Corrigir' }, desat: { rot: 'Pagamento desatualizado', acao: 'Corrigir' } };
 const PEND = { so: false, cont: null, sig: '', base: 0 };      // so = "Ver só elas" ligado; cont = contagem da lista que o filtro normal deixou passar
 function pendPag(doc) {
-    if (!MAPA || MAPA.falha || !MAPA.data || !ehDocValido(doc)) return null;
+    if (!MAPA || MAPA.falha || !MAPA.data || !ehDocValido(doc) || doc.type === 'recibo') return null;
     const rec = MAPA.data[doc.id];
-    if (!rec) return doc.detalhada && (!doc.criadoPor || sanePerfil(doc.criadoPor) === chavePerfil()) ? 'sem' : null;   // o registro de uma garantia de outro perfil mora na pasta dele: aqui não dá para dizer que falta
+    if (!rec) return 'sem';
     if (rec.parcial) return 'inc';
     return Math.abs((Number(rec.totalGarantia) || 0) - totalItens(doc.items)) >= 0.01 ? 'desat' : null;
 }
@@ -1869,7 +1869,7 @@ function pendPintar(el) {
     const c = PEND.cont;
     if (!c || !c.total) { el.innerHTML = ''; return; }
     const pl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
-    const partes = [c.sem && pl(c.sem, 'sem informar', 'sem informar'), c.inc && pl(c.inc, 'incompleto', 'incompletos'), c.desat && pl(c.desat, 'desatualizado', 'desatualizados')].filter(Boolean).join(' · ');
+    const partes = [c.sem && pl(c.sem, 'sem detalhar', 'sem detalhar'), c.inc && pl(c.inc, 'incompleto', 'incompletos'), c.desat && pl(c.desat, 'desatualizado', 'desatualizados')].filter(Boolean).join(' · ');
     el.innerHTML = `<div class="gd-pend">${ico('warn')}<div class="gd-pend-t"><b>${c.total === 1 ? '1 garantia precisa' : c.total + ' garantias precisam'} de atenção</b><small>Pagamento detalhado: ${partes}</small></div>
       <div class="gd-pend-a"><button type="button" class="gd-pend-b" data-gd="pend-ver">${PEND.so ? 'Mostrar todas' : 'Ver só elas'}</button>${PEND.so ? `<button type="button" class="gd-pend-l" data-gd="pend-limpa">${ico('x')}Limpar</button>` : ''}</div></div>`;
 }

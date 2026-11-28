@@ -8002,7 +8002,7 @@ function loadBookipHistory() {
 
                                     return `
             <div class="accordion-item" style="${styleCard}">
-                ${pendRot ? `<button type="button" class="ctw-pend-tira" data-pend-abrir data-id="${item.id}" data-dev-only><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg><span>${escapeHtml(pendRot)}</span><b>${pendRot.startsWith('Falta') ? 'Informar' : 'Corrigir'}</b></button>` : ''}
+                ${pendRot ? `<button type="button" class="ctw-pend-tira" data-pend-abrir data-id="${item.id}" data-dev-only><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg><span>${escapeHtml(pendRot.rot)}</span><b>${escapeHtml(pendRot.acao)}</b></button>` : ''}
                 <h2 class="accordion-header" id="head-bk-${item.id}">
                     <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-bk-${item.id}">
                         
