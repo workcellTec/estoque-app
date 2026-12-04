@@ -2140,7 +2140,6 @@ function ctwHtmlSeparados(entrada) {
 // ── Valor a mais (modo dev): faixas de parcelas + pílulas de atalho ──
 // Cada faixa mostra o valor que entra naquele grupo de parcelas; tocar numa faixa e depois numa pílula soma o atalho nela.
 // Os valores das pílulas são do próprio usuário (nascem vazios), guardados neste aparelho. Quem esconde tudo é o olho do topo (modo cliente).
-const CTW_XR_KEY = 'ctwExtraRapido', CTW_XR_MAX = 8;
 // Regras do valor a mais: cada regra cobre da parcela 1 até a última (valor de 1x + faixas) e pode ter R$ 0 onde não se quer valor.
 // Sempre existe ao menos uma; só a escolhida vale (fica verde) e as outras ficam opacas. A conta continua lendo o campo do valor de 1x e as faixas:
 // escolher uma regra copia os valores dela para lá, e editar a regra escolhida grava de volta.
@@ -2173,7 +2172,7 @@ function ctwRegraAplicar(i, semCalculo) {
     safeStorage.setItem(CTW_RGSEL_KEY, String(i));
     document.getElementById('valorExtraAparelho').value = r.base > 0 ? String(r.base) : '';
     ctwFaixasSalvar(r.faixas.map(f => ({ de: String(f.de), v: String(f.v) })));
-    _semExtra = false; _xrSel = 0; ctwFxRender(); if (!semCalculo) calculateAparelho();
+    _semExtra = false; ctwFxRender(); if (!semCalculo) calculateAparelho();
 }
 // Grava na regra escolhida o que está nos campos agora (valor de 1x + faixas) e, se vier, o novo nome
 function ctwRegraSync(i, nome) {
@@ -2190,14 +2189,6 @@ function ctwRegraExcluir(i) {
     const l = ctwRegras(); if (l.length <= 1) { showCustomModal({ message: 'É preciso ter pelo menos uma regra.' }); return false; }
     l.splice(i, 1); ctwRegrasSalvar(l); ctwRegraAplicar(0); return true;
 }
-function ctwXrCfg() {
-    let c = {};
-    try { c = JSON.parse(safeStorage.getItem(CTW_XR_KEY) || '{}') || {}; } catch (e) { c = {}; }
-    const vals = [...new Set((Array.isArray(c.vals) ? c.vals : []).map(Number).filter(v => v > 0 && v <= 99999).map(v => Math.round(v * 100) / 100))].sort((a, b) => a - b).slice(0, CTW_XR_MAX);
-    return { vals };
-}
-const ctwXrSalvar = cfg => safeStorage.setItem(CTW_XR_KEY, JSON.stringify({ vals: cfg.vals }));
-const ctwXrRotulo = v => `<span class="pl">+</span>R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 // Entrada (R$): aceita "1000", "1000,50", "1.000,50" e "1000.50"
 const ctwFmtEntrada = v => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function ctwEntradaVal() {
@@ -2208,56 +2199,26 @@ function ctwEntradaVal() {
     return Number.isFinite(n) && n > 0 ? n : 0;
 }
 const ctwBRL0 = v => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
-let _xrSel = 0;   // faixa escolhida: 0 = "Valor adicional" (1x e débito), 1... = as faixas em ordem
 // As faixas da tela: a primeira é o "Valor adicional" (de 1x até a parcela anterior à primeira faixa); depois, uma por faixa válida
-function ctwXrFaixas(extra) {
-    const f = ctwFaixas(), chips = [{ de: 1, v: extra, fx: -1 }, ...f.map(x => ({ de: x.de, v: x.v, fx: x.i }))];
-    const max = ctwRegraMax();
-    return chips.filter(c => c.de <= max).map((c, i, l) => ({ ...c, rot: ctwSegRot({ de: c.de, ate: l[i + 1] ? l[i + 1].de - 1 : max }) }));
-}
 function ctwXrRender(extra) {
     const xr = document.getElementById('extraRapido'); if (!xr) return;
     const ativo = carrinhoDeAparelhos.length > 0 && !!(window.ctwEhDev && window.ctwEhDev());
     xr.hidden = !ativo;
     if (xr.hidden) return;
-    if (extra === undefined) extra = parseFloat(document.getElementById('valorExtraAparelho').value) || 0;
-    const cfg = ctwXrCfg(), chips = ctwXrFaixas(extra);
-    if (_xrSel >= chips.length) _xrSel = 0;
-    const ic = (act, lbl, cls, icon) => `<button type="button" class="${cls}" data-xr-act="${act}" aria-label="${lbl}"><i class="bi ${icon}"></i></button>`;
     const sem = _semExtra, regras = ctwRegras(), ativa = sem ? -1 : ctwRegraAtiva();
     xr.classList.toggle('sem', sem);
     xr.innerHTML = `<div class="ctw-vm-top"><span class="ctw-vm-t">Valor a mais</span><button type="button" class="ctw-vm-sem${sem ? ' on' : ''}" data-xr-act="sem" aria-pressed="${sem}">Sem valor a mais</button></div>`
         + `<div class="ctw-vm-rg">${regras.map((r, i) => `<div class="ctw-rg${i === ativa ? ' on' : ''}"><button type="button" class="ctw-rg-b" data-xr-rg="${i}" aria-pressed="${i === ativa}"><b>${escapeHtml(r.nome)}</b><small>${escapeHtml(ctwRegraRot(r))}</small></button>${i === ativa ? '<button type="button" class="ctw-rg-e" data-xr-act="cfg" aria-label="Editar regra"><i class="bi bi-pencil"></i></button>' : ''}</div>`).join('')}`
-        + (regras.length < CTW_RG_MAX ? '<button type="button" class="ctw-rg-n" data-xr-act="nova"><i class="bi bi-plus-lg"></i> Nova regra</button>' : '') + '</div>'
-        + (ativa >= 0 ? `<div class="ctw-vm-s">Ajuste rápido · somando em ${chips[_xrSel].rot}</div>`
-            + `<div class="ctw-vm-fx">${chips.map((c, i) => `<button type="button" class="${i === _xrSel ? 'on' : ''}" data-xr-fx="${i}" aria-pressed="${i === _xrSel}"><small>${c.rot}</small><b>${ctwBRL0(c.v)}</b></button>`).join('')}</div>`
-            + `<div class="ctw-vm-pl">${cfg.vals.map(v => `<button type="button" class="pil" data-xr="${v}" aria-label="Somar R$ ${v}">+${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}</button>`).join('')}`
-            + (cfg.vals.length ? '' : '<span class="ctw-vm-dica">Sem atalhos: abra a regra (lápis) para criar.</span>') + '</div>' : '');
+        + (regras.length < CTW_RG_MAX ? '<button type="button" class="ctw-rg-n" data-xr-act="nova"><i class="bi bi-plus-lg"></i> Nova regra</button>' : '') + '</div>';
 }
 function ctwXrAbrirRegra() {
     const i = ctwRegraAtiva(); if (i < 0) return;
     const r = ctwRegras()[i];
     document.getElementById('xrNomeInput').value = r.nome;
     document.getElementById('xrCfgModalOverlay').dataset.regra = String(i);
-    ctwXrCfgLista(); document.getElementById('xrCfgInput').value = '';
     document.getElementById('xrBaseInput').value = document.getElementById('valorExtraAparelho').value;
     ctwFxRender();
     document.getElementById('xrCfgModalOverlay').classList.add('active');
-}
-function ctwXrCfgLista() {
-    const cfg = ctwXrCfg();
-    document.getElementById('xrCfgLista').innerHTML = cfg.vals.length
-        ? cfg.vals.map(v => `<span class="ctw-xrc-chip"><span>${ctwXrRotulo(v)}</span><button type="button" data-xrc-del="${v}" aria-label="Remover"><i class="bi bi-x-lg"></i></button></span>`).join('')
-        : '<span class="small" style="color: var(--text-secondary);">Nenhum atalho ainda.</span>';
-    document.getElementById('xrCfgAdd').disabled = cfg.vals.length >= CTW_XR_MAX;
-}
-function ctwXrAdicionar() {
-    const campo = document.getElementById('xrCfgInput'), cfg = ctwXrCfg();
-    const v = Math.round((parseFloat(String(campo.value).replace(/\./g, '').replace(',', '.')) || 0) * 100) / 100;
-    if (!(v > 0 && v <= 99999)) { showCustomModal({ message: 'Digite um valor entre R$ 0,01 e R$ 99.999.' }); return; }
-    if (cfg.vals.includes(v)) { showCustomModal({ message: 'Esse valor já está nos atalhos.' }); return; }
-    if (cfg.vals.length >= CTW_XR_MAX) { showCustomModal({ message: `No máximo ${CTW_XR_MAX} atalhos.` }); return; }
-    cfg.vals.push(v); ctwXrSalvar(cfg); campo.value = ''; ctwXrCfgLista(); ctwXrRender();
 }
 
 // Faixa acima da tabela: [Juntos | Separados] (dev, 2+ produtos) e a linha "Selecionar vários"
@@ -6646,29 +6607,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // Valor a mais (dev): escolhe a faixa e toca na pílula para somar nela; "zerar" limpa só a faixa escolhida
     document.getElementById('extraRapido')?.addEventListener('click', (e) => {
         const campo = document.getElementById('valorExtraAparelho');
-        const fxBtn = e.target.closest('[data-xr-fx]');
         const act = e.target.closest('[data-xr-act]');
         if (act && act.dataset.xrAct === 'sem') { _semExtra = !_semExtra; ctwXrRender(); calculateAparelho(); return; }
         const rg = e.target.closest('[data-xr-rg]');
         if (rg) { ctwRegraAplicar(parseInt(rg.dataset.xrRg, 10)); return; }
         if (act && act.dataset.xrAct === 'nova') { const i = ctwRegraNova(); if (i >= 0) { ctwRegraAplicar(i); ctwXrAbrirRegra(); } return; }
-        if (fxBtn) { _xrSel = parseInt(fxBtn.dataset.xrFx, 10) || 0; ctwXrRender(); return; }
-        const pil = e.target.closest('[data-xr]');
-        if (pil) {
-            const idx = ctwRegraAtiva();
-            if (idx < 0) return;   // sem regra valendo, a pílula não tem onde somar
-            const chips = ctwXrFaixas(parseFloat(campo.value) || 0), c = chips[_xrSel] || chips[0];
-            const novo = Math.round((c.v + parseFloat(pil.dataset.xr)) * 100) / 100;
-            if (c.fx < 0) campo.value = novo > 0 ? String(novo) : '';
-            else {
-                const l = ctwFaixasRaw();
-                if (!l[c.fx]) return;
-                l[c.fx].v = String(novo); ctwFaixasSalvar(l); ctwFxRender();
-            }
-            ctwRegraSync(idx);
-            calculateAparelho();
-            return;
-        }
         if (act && act.dataset.xrAct === 'cfg') ctwXrAbrirRegra();
     });
     // Valor de 1x e débito digitado no modal de configuração
@@ -6682,17 +6625,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (xrOverlay.classList.contains('active') && Number.isInteger(i)) ctwRegraSync(i, document.getElementById('xrNomeInput').value);
         xrOverlay.classList.remove('active'); ctwXrRender(); calculateAparelho();
     };
-    document.getElementById('xrCfgAdd')?.addEventListener('click', ctwXrAdicionar);
-    document.getElementById('xrCfgInput')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ctwXrAdicionar(); } });
     document.getElementById('xrCfgOk')?.addEventListener('click', xrFechar);
     xrOverlay?.addEventListener('click', (e) => { if (e.target === xrOverlay) xrFechar(); });
     document.getElementById('xrRegDel')?.addEventListener('click', () => {
         const i = parseInt(xrOverlay.dataset.regra, 10);
         if (ctwRegraExcluir(i)) { xrOverlay.classList.remove('active'); ctwXrRender(); }
-    });
-    document.getElementById('xrCfgLista')?.addEventListener('click', (e) => {
-        const d = e.target.closest('[data-xrc-del]'); if (!d) return;
-        const cfg = ctwXrCfg(); cfg.vals = cfg.vals.filter(v => v !== parseFloat(d.dataset.xrcDel)); ctwXrSalvar(cfg); ctwXrCfgLista(); ctwXrRender();
     });
 
     ['resultRepassarValores', 'resultCalcularEmprestimo'].forEach(containerId => {
