@@ -1984,7 +1984,7 @@ function ctwSerieCredito(machine, brand, baseDe) {
             else { total = piso; parcela = total / n; }
             aj = total - c.total;
         }
-        out.push({ n, parcela, total, aj, ini: misto && !viuMix, liq: total * (1 - c.taxa / 100) });
+        out.push({ n, parcela, total, aj, ini: misto && !viuMix });
         if (misto) viuMix = true;
         ant = total;
     }
@@ -2074,7 +2074,7 @@ function ctwOpcao(base, par, machine, brand) {
         const taxa = getRate(machine, brand, 0);
         if (taxa === null || taxa === undefined) return null;
         const v = base / (1 - taxa / 100);
-        return { parcela: v, total: v, liq: base };
+        return { parcela: v, total: v };
     }
     return ctwParcelaCredito(base, parseInt(par, 10), machine, brand);
 }
@@ -2120,16 +2120,15 @@ const ctwOpcaoProd = (p, par) => par === 'Débito' ? p.deb : p.serie.get(parseIn
 function ctwHtmlSeparados(entrada) {
     const machine = document.getElementById('machine3').value, brand = document.getElementById('brand3').value, prods = ctwSepProdutos(machine, brand);
     const mixIni = ctwMixMaquina(machine) ? ctwMaxParcelas(machine) + 1 : 0;   // primeira parcela da segunda maquininha
-    const caiTd = v => `<td class="ctw-cai">${ctwBRL(v)}</td>`;   // "Cai": soma do líquido de um de cada produto (só dev; some no modo cliente)
     const linha = (par, rot) => {
         const ops = prods.map(p => ctwOpcaoProd(p, par));
-        return ops.some(o => !o) ? '' : `<tr class="copyable-row${par === 'Débito' ? ' debit-row' : ''}${parseInt(par, 10) === mixIni ? ' ctw-mix-ini' : ''}" data-installments="${par}"><td>${rot}</td>${ops.map(o => `<td${o.aj > 0.004 ? ` data-aj="${ctwBRL(o.aj)}"` : ''}>${ctwBRL(o.parcela)}</td>`).join('')}${caiTd(ops.reduce((t, o) => t + o.liq, 0))}</tr>`;
+        return ops.some(o => !o) ? '' : `<tr class="copyable-row${par === 'Débito' ? ' debit-row' : ''}${parseInt(par, 10) === mixIni ? ' ctw-mix-ini' : ''}" data-installments="${par}"><td>${rot}</td>${ops.map(o => `<td${o.aj > 0.004 ? ` data-aj="${ctwBRL(o.aj)}"` : ''}>${ctwBRL(o.parcela)}</td>`).join('')}</tr>`;
     };
-    let rows = `<tr class="avista-row"><td>À vista</td>${prods.map(p => `<td>${ctwBRL(p.avista)}</td>`).join('')}${caiTd(prods.reduce((t, p) => t + p.avista, 0))}</tr>` + linha('Débito', 'Débito');
+    let rows = `<tr class="avista-row"><td>À vista</td>${prods.map(p => `<td>${ctwBRL(p.avista)}</td>`).join('')}</tr>` + linha('Débito', 'Débito');
     for (let i = 1; i <= ctwMaxParcelasMix(machine); i++) rows += linha(String(i), i + 'x');
     const aviso = entrada > 0 ? '<div class="alert alert-info w-100 small" style="max-width: 400px;">A entrada não entra na conta separada: cada produto é calculado sozinho.</div>' : '';
     return `${aviso}${ctwCabecalhoTabela()}`
-        + `<div class="table-responsive"><table class="table results-table ctw-sep"><thead><tr><th>Parcelas</th>${prods.map(p => `<th>${escapeHtml(p.rotulo)}</th>`).join('')}<th class="ctw-cai">Cai${prods.length > 1 ? ' (soma)' : ''}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        + `<div class="table-responsive"><table class="table results-table ctw-sep"><thead><tr><th>Parcelas</th>${prods.map(p => `<th>${escapeHtml(p.rotulo)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 // Juntos | Separados: só no modo dev e com 2+ produtos
 // ── Valor a mais (modo dev): faixas de parcelas + pílulas de atalho ──
@@ -2144,6 +2143,15 @@ function ctwXrCfg() {
 }
 const ctwXrSalvar = cfg => safeStorage.setItem(CTW_XR_KEY, JSON.stringify({ vals: cfg.vals }));
 const ctwXrRotulo = v => `<span class="pl">+</span>R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+// Entrada (R$): aceita "1000", "1000,50", "1.000,50" e "1000.50"
+const ctwFmtEntrada = v => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function ctwEntradaVal() {
+    let t = String(document.getElementById('entradaAparelho')?.value || '').replace(/[^\d.,]/g, '');
+    if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+    else if (!/^\d+\.\d{1,2}$/.test(t)) t = t.replace(/\./g, '');
+    const n = parseFloat(t);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+}
 const ctwBRL0 = v => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
 let _xrSel = 0;   // faixa escolhida: 0 = "Valor adicional" (1x e débito), 1... = as faixas em ordem
 // As faixas da tela: a primeira é o "Valor adicional" (de 1x até a parcela anterior à primeira faixa); depois, uma por faixa válida
@@ -2163,8 +2171,9 @@ function ctwXrRender(extra) {
     xr.innerHTML = `<div class="ctw-vm-top"><span class="ctw-vm-t">Valor a mais</span><span class="ctw-vm-s">somando em ${chips[_xrSel].rot}</span></div>`
         + `<div class="ctw-vm-fx">${chips.map((c, i) => `<button type="button" class="${i === _xrSel ? 'on' : ''}" data-xr-fx="${i}" aria-pressed="${i === _xrSel}"><small>${c.rot}</small><b>${ctwBRL0(c.v)}</b></button>`).join('')}</div>`
         + `<div class="ctw-vm-pl">${cfg.vals.map(v => `<button type="button" class="pil" data-xr="${v}" aria-label="Somar R$ ${v}">+${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}</button>`).join('')}`
-        + (cfg.vals.length ? ic('zero', 'Zerar a faixa', 'ic', 'bi-arrow-counterclockwise') : '<button type="button" class="pil cfg" data-xr-act="cfg"><i class="bi bi-plus-lg"></i> Configurar atalhos</button>')
-        + (cfg.vals.length ? ic('cfg', 'Configurar pílulas e faixas', 'ic', 'bi-gear') : '') + '</div>';
+        + ic('zero', 'Tirar o valor a mais desta faixa', cfg.vals.length ? 'ic' : 'ic zr', 'bi-arrow-counterclockwise')
+        + (cfg.vals.length ? '' : '<span class="ctw-vm-dica">Sem atalhos: toque na engrenagem para criar.</span>')
+        + ic('cfg', 'Configurar pílulas e faixas', 'ic', 'bi-gear') + '</div>';
 }
 function ctwXrCfgLista() {
     const cfg = ctwXrCfg();
@@ -2198,7 +2207,7 @@ function ctwSeletorModo() {
 async function ctwCopiarLinhas(rows, classico) {
     if (!rows.length || !carrinhoDeAparelhos.length) return;
     const machine = document.getElementById('machine3').value, brand = document.getElementById('brand3').value;
-    const entrada = parseFloat(document.getElementById('entradaAparelho').value) || 0, pares = rows.map(r => r.dataset.installments);
+    const entrada = ctwEntradaVal(), pares = rows.map(r => r.dataset.installments);
     const rot = par => par === 'Débito' ? par : par + 'x';
     let texto, titulo;
     if (ctwModoSep()) {
@@ -2242,7 +2251,7 @@ function calculateAparelho() {
     if (!areRatesLoaded) return;
     const resultDiv = document.getElementById('resultCalcularPorAparelho');
     const exportContainer = document.getElementById('exportAparelhoContainer');
-    const entradaValue = parseFloat(document.getElementById('entradaAparelho').value) || 0;
+    const entradaValue = ctwEntradaVal();
     const extraValue = parseFloat(document.getElementById('valorExtraAparelho').value) || 0;
     ctwAtualizaFab();   // a tabela vai ser refeita: as linhas marcadas somem junto
     ctwXrRender(extraValue);   // atalhos de "valor a mais" (dev)
@@ -2292,18 +2301,17 @@ function calculateAparelho() {
     let tableRows = "";
     // À vista (Pix/dinheiro): não é "copyable-row" de propósito, pois fica fora da seleção múltipla
     const totalAvista = ctwAvistaLinhas().reduce((t, l) => t + l.valor, 0);
-    const caiTd = v => ctwDevOn() ? `<td class="ctw-cai">${ctwBRL(v)}</td>` : '';   // "Cai": o líquido de cada linha (só dev; some no modo cliente e fica fora da imagem e do texto)
-    tableRows += `<tr class="avista-row"><td>À vista</td><td>Pix ou dinheiro</td><td>${totalAvista.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>${caiTd(totalAvista)}</tr>`;
+    tableRows += `<tr class="avista-row"><td>À vista</td><td>Pix ou dinheiro</td><td>${totalAvista.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td></tr>`;
     const debitTax = getRate(machine, brand, 0);
     if (debitTax !== null && debitTax !== undefined) {
         const valorBrutoDebito = valorBaseParaCalculo / (1 - debitTax / 100);
-        tableRows += `<tr class="debit-row copyable-row" data-installments="Débito" data-parcela="${valorBrutoDebito.toFixed(2)}" data-total="${valorBrutoDebito.toFixed(2)}"><td>Débito</td><td>-</td><td>${valorBrutoDebito.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>${caiTd(valorBaseParaCalculo)}</tr>`;
+        tableRows += `<tr class="debit-row copyable-row" data-installments="Débito" data-parcela="${valorBrutoDebito.toFixed(2)}" data-total="${valorBrutoDebito.toFixed(2)}"><td>Débito</td><td>-</td><td>${valorBrutoDebito.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td></tr>`;
     }
 
     // Crédito: o valor a parcelar leva o extra da faixa de cada parcela; o "ajustado +R$" e a linha tracejada da troca de maquininha
     // saem por CSS (data-aj / ctw-mix-ini), fora do texto das células, para nunca irem na imagem exportada nem no texto copiado
     ctwSerieCredito(machine, brand, n => valorTotalProdutos + ctwExtraPara(n, extraValue) - entradaValue).forEach(r => {
-        tableRows += `<tr class="copyable-row${r.ini ? ' ctw-mix-ini' : ''}" data-installments="${r.n}" data-parcela="${r.parcela.toFixed(2)}" data-total="${r.total.toFixed(2)}"><td>${r.n}x</td><td>${r.parcela.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td><td${r.aj > 0.004 ? ` data-aj="${ctwBRL(r.aj)}"` : ''}>${r.total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>${caiTd(r.liq)}</tr>`;
+        tableRows += `<tr class="copyable-row${r.ini ? ' ctw-mix-ini' : ''}" data-installments="${r.n}" data-parcela="${r.parcela.toFixed(2)}" data-total="${r.total.toFixed(2)}"><td>${r.n}x</td><td>${r.parcela.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td><td${r.aj > 0.004 ? ` data-aj="${ctwBRL(r.aj)}"` : ''}>${r.total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td></tr>`;
     });
 
         // ... (parte anterior do calculateAparelho continua igual) ...
@@ -2312,7 +2320,7 @@ function calculateAparelho() {
     if(tableRows) {
         // ... (código do html da tabela) ...
         finalHtml += ctwCabecalhoTabela();
-        finalHtml += `<div class="table-responsive"><table class="table results-table"><thead><tr><th>Parcelas</th><th>Valor da Parcela</th><th>Total a Passar</th>${ctwDevOn() ? '<th class="ctw-cai">Cai</th>' : ''}</tr></thead><tbody>${tableRows}</tbody></table></div>`;
+        finalHtml += `<div class="table-responsive"><table class="table results-table"><thead><tr><th>Parcelas</th><th>Valor da Parcela</th><th>Total a Passar</th></tr></thead><tbody>${tableRows}</tbody></table></div>`;
     }
     resultDiv.innerHTML = finalHtml;
     exportContainer.style.display = tableRows.trim() !== "" ? 'block' : 'none';
@@ -3383,7 +3391,7 @@ function applyAparelhoFavorite(name) {
     const product = products.find(p => p.nome === favData.productName);
     if (!product) { showCustomModal({ message: `Produto "${favData.productName}" não encontrado.` }); return; }
     handleProductSelectionForAparelho(product);
-    document.getElementById('entradaAparelho').value = favData.entryValue || '';
+    document.getElementById('entradaAparelho').value = favData.entryValue ? ctwFmtEntrada(favData.entryValue) : '';
     document.getElementById('valorExtraAparelho').value = favData.additionalValue || '';
     const toggleBtn = document.getElementById('toggleValorExtraBtn');
     const extraContainer = document.getElementById('valorExtraContainer');
@@ -6420,7 +6428,11 @@ document.addEventListener('DOMContentLoaded', () => {
         try { (await window.ctwCarregarModulo('buscaia')).abrir(); }
         catch (err) { console.warn('[busca ia]', err); showCustomModal({ message: 'Não consegui abrir a busca por IA agora. Tente de novo.' }); }
     });
-    document.getElementById('entradaAparelho')?.addEventListener('input', calculateAparelho);
+    // Entrada em texto com vírgula: ao sair do campo vira "1.000,00"; ao entrar volta para "1000,00" para editar
+    const entradaEl = document.getElementById('entradaAparelho');
+    entradaEl?.addEventListener('input', calculateAparelho);
+    entradaEl?.addEventListener('blur', () => { const v = ctwEntradaVal(); entradaEl.value = v > 0 ? ctwFmtEntrada(v) : ''; });
+    entradaEl?.addEventListener('focus', () => { const v = ctwEntradaVal(); if (v > 0) { entradaEl.value = v.toFixed(2).replace('.', ','); setTimeout(() => { try { entradaEl.select(); } catch (e) { /* ok */ } }, 0); } });
     document.getElementById('valorExtraAparelho')?.addEventListener('input', calculateAparelho);
     document.getElementById('toggleValorExtraBtn')?.addEventListener('click', (e) => {
         const btn = e.currentTarget;
@@ -6685,7 +6697,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const favoriteData = {
             productName: produtoPrincipal.nome, // Pega o nome real do objeto, não da busca
-            entryValue: parseFloat(document.getElementById('entradaAparelho').value) || 0,
+            entryValue: ctwEntradaVal(),
             additionalValue: parseFloat(document.getElementById('valorExtraAparelho').value) || 0,
             // Salvamos também o preço editado, caso você tenha mudado
             savedPrice: produtoPrincipal.valor 

@@ -4338,11 +4338,13 @@ html.ctw-at-ia-off [data-dev-atalho="ia"], html.ctw-at-precos-off [data-dev-atal
 /* ── Por aparelho (dev): quantidade, faixas de valor a mais, segunda maquininha e modo cliente ── */
 .ctw-qtd-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
 .ctw-qtd-row > span { font-size: .82rem; color: var(--text-secondary); }
-.ctw-qtd { display: flex; align-items: center; background: var(--card-bg); border-radius: 14px; }
-.ctw-qtd button { width: 44px; height: 44px; border: 0; background: none; color: var(--text-color); font-size: 1rem; padding: 0; -webkit-tap-highlight-color: transparent; }
+.ctw-qtd { display: flex; align-items: center; background: var(--input-bg); border: 1px solid var(--input-border); border-radius: 22px; overflow: hidden; }
+.ctw-qtd button { width: 46px; height: 44px; border: 0; background: none; color: var(--text-color); font-size: 1rem; padding: 0; -webkit-tap-highlight-color: transparent; }
 .ctw-qtd button[data-qtd="1"] { color: var(--primary-color); }
 .ctw-qtd button:disabled { opacity: .35; }
-.ctw-qtd-n { min-width: 26px; text-align: center; font-weight: 600; font-size: 1.05rem; }
+.ctw-qtd-n { min-width: 40px; align-self: stretch; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 600; font-size: 1.05rem; border-left: 1px solid var(--input-border); border-right: 1px solid var(--input-border); }
+.ctw-vm-pl .ic.zr { width: auto; padding: 0 14px; }
+.ctw-vm-dica { flex: 1 1 100%; font-size: .75rem; color: var(--text-secondary); }
 .ctw-fx { margin: 6px 0 12px; }
 .ctw-fx-t { font-size: .82rem; color: var(--text-secondary); margin-bottom: 8px; }
 .ctw-fx-r { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
@@ -4367,7 +4369,7 @@ html:not(.ctw-cli) #ctwCliBtn .ic-fechado, html.ctw-cli #ctwCliBtn .ic-aberto { 
 /* Modo cliente (olho fechado): some tudo que mostra o valor a mais. O valor continua entrando na conta. */
 html.ctw-cli .product-adj-badge, html.ctw-cli .btn-settings-toggle, html.ctw-cli .product-adjust-panel, html.ctw-cli .product-admin-panel,
 html.ctw-cli .extra-value-toggle, html.ctw-cli #valorExtraContainer, html.ctw-cli #extraRapido, html.ctw-cli #ctwMaq,
-html.ctw-cli .ctw-gear, html.ctw-cli .ctw-valor, html.ctw-cli .ctw-cai { display: none !important; }
+html.ctw-cli .ctw-gear, html.ctw-cli .ctw-valor { display: none !important; }
 html.ctw-cli .ctw-cor { pointer-events: none; }
 
 /* ── Por aparelho (dev): tela compacta ── */
@@ -4449,8 +4451,6 @@ html.ctw-dev:not(.ctw-cli) .ctw-maq-old { display: none; }
 html.ctw-dev #resultCalcularPorAparelho .results-table { font-size: .82rem; }
 html.ctw-dev #resultCalcularPorAparelho .results-table th, html.ctw-dev #resultCalcularPorAparelho .results-table td { padding: .5rem .35rem; vertical-align: middle; }
 html.ctw-dev #resultCalcularPorAparelho .results-table td:first-child { font-weight: 600; }
-.results-table th.ctw-cai, .results-table td.ctw-cai { text-align: right; color: var(--primary-color); font-size: .78rem; font-weight: 500; white-space: nowrap; }
-.results-table th.ctw-cai { color: var(--status-warn); }
 html.ctw-dev .ctw-tb-dev { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
 .ctw-tb-dev .ctw-seg { flex: 1; }
 .ctw-sim { flex: 1; font-size: .85rem; color: var(--text-secondary); padding-left: 4px; }
