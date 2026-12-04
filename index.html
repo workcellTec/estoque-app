@@ -697,7 +697,7 @@
                     <div id="carrinhoAparelhosContainer" class="mb-3" class="max-width-400-margin-auto"></div>
 
                     <div class="row mb-3 justify-content-center g-3">
-                        <div class="col-12" class="max-width-400">
+                        <div class="col-12 ctw-entrada" class="max-width-400">
                             <label class="form-label" for="entradaAparelho" id="entradaAparelhoLbl"><i class="bi bi-wallet2"></i> Entrada (R$)</label>
                             <input class="form-control" id="entradaAparelho" min="0" placeholder="Opcional" step="0.01" type="number"/>
                         </div>
@@ -714,13 +714,6 @@
                             <label class="form-label" for="valorExtraAparelho"><i class="bi bi-plus-circle"></i> Valor adicional</label>
                             <input class="form-control" id="valorExtraAparelho" min="0" placeholder="Ex: 40,00" step="0.01" type="number"/>
                         </div>
-                        <div class="ctw-fx" id="ctwFxBox" data-dev-only>
-                            <div class="ctw-fx-t">Valor a mais em mais parcelas</div>
-                            <div id="ctwFxLista"></div>
-                            <button type="button" class="ctw-fx-add" id="ctwFxAdd"><i class="bi bi-plus-lg"></i> Adicionar faixa</button>
-                            <div class="ctw-fx-h" id="ctwFxAviso"></div>
-                            <div class="ctw-fx-h">O "Valor adicional" vale de 1x e no débito. Cada faixa troca o valor a partir da parcela indicada.</div>
-                        </div>
                     </div>
                     <div class="text-center mt-3">
                         <button class="btn btn-sm hidden" id="saveAparelhoFavoriteBtn" style="background-color: rgba(var(--primary-color-rgb), 0.15); color: var(--primary-color);">
@@ -728,7 +721,7 @@
                         </button>
                     </div>
                     <div class="row my-3 w-100 justify-content-center">
-                        <div class="col-12 col-md-6 mb-3"><label class="form-label">Maquininha</label>
+                        <div class="col-12 col-md-6 mb-3 ctw-maq-old"><label class="form-label">Maquininha</label>
 
 <select class="form-select" id="machine3">
     <option value="pagbank">PagBank</option>
@@ -741,11 +734,27 @@
 </div>
                         <div class="col-12 col-md-6 mb-3" id="flagDisplayContainer3" class="hidden"><label class="form-label">Bandeira</label><button class="btn-flag-display" id="flagDisplayButton3"></button></div>
                     </div>
-                    <div class="ctw-mix" id="ctwMixBox" data-dev-only hidden>
-                        <button type="button" class="ctw-mix-t" id="ctwMixBtn"></button>
-                        <div class="ctw-mix-c" id="ctwMixCard" hidden>
-                            <select class="form-select" id="ctwMixSel" aria-label="Segunda maquininha"></select>
+                    <div class="ctw-maq" id="ctwMaq" data-dev-only hidden>
+                        <button type="button" class="ctw-maq-h" id="ctwMaqH" aria-expanded="false" aria-controls="ctwMaqB">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M3 10h18M7 15h3"/></svg>
+                            <span class="ctw-maq-tt"><b id="ctwMaqT"></b><small id="ctwMaqS"></small></span>
+                            <i class="bi bi-chevron-down ctw-maq-ch" aria-hidden="true"></i>
+                        </button>
+                        <div class="ctw-maq-b" id="ctwMaqB" hidden>
+                            <div class="ctw-seg" role="group" aria-label="Quantas maquininhas usar">
+                                <button type="button" id="ctwMaqUma" data-maq-n="1" aria-pressed="true">Usar uma</button>
+                                <button type="button" id="ctwMaqDuas" data-maq-n="2" aria-pressed="false">Usar duas</button>
+                            </div>
+                            <div class="ctw-maq-sel">
+                                <label><span>Principal</span><select class="form-select" id="ctwMaqM1"></select></label>
+                                <label id="ctwMaqL2" hidden><span>Completa</span><select class="form-select" id="ctwMixSel" aria-label="Segunda maquininha"></select></label>
+                            </div>
                             <div class="ctw-mix-h" id="ctwMixHint"></div>
+                            <div class="ctw-maq-f">
+                                <span class="ctw-maq-pad" id="ctwMaqPad"><i class="bi bi-star-fill" aria-hidden="true"></i> É o padrão</span>
+                                <span class="ctw-maq-ac" id="ctwMaqAcoes" hidden><button type="button" id="ctwMaqVolta">Voltar ao padrão</button><button type="button" id="ctwMaqSalva">Salvar como padrão</button></span>
+                                <button type="button" class="ctw-maq-ok" id="ctwMaqOk">Pronto</button>
+                            </div>
                         </div>
                     </div>
                     <div id="brand3Container" class="hidden"><select id="brand3"><option value="visa">Visa</option><option value="mastercard">Mastercard</option><option value="hiper">Hiper</option><option value="hipercard">Hipercard</option><option value="elo">Elo</option><option value="amex">Amex</option></select></div>
@@ -1594,6 +1603,7 @@
             <h4 id="editPriceTitulo">Editar Valor do Produto</h4>
             <p class="text-warning small mb-3" id="editPriceAviso"><i class="bi bi-exclamation-triangle"></i> Atenção: Isso altera o preço oficial do produto no sistema.</p>
             <input class="form-control form-control-lg mb-3" id="editPriceInput" type="text" inputmode="numeric" placeholder="R$ 0,00"/>
+            <div class="ctw-ep-orig" id="editPriceOrig" hidden><span id="editPriceOrigT"></span><button type="button" id="editPriceResetBtn">Voltar ao original</button></div>
 
             <input type="hidden" id="editPriceProductIndex">
             <input type="hidden" id="editPriceModo" value="calculo">
@@ -1607,16 +1617,38 @@
     <!-- Modal: atalhos de "valor a mais" (modo dev) -->
     <div class="custom-modal-overlay" id="xrCfgModalOverlay">
         <div class="custom-modal-content">
-            <h4>Atalhos de valor a mais</h4>
-            <p class="small mb-3" style="color: var(--text-secondary);">Os valores que aparecem como botões na calculadora. Até 8. Ficam salvos neste aparelho.</p>
+            <h4>Valor a mais: pílulas e faixas</h4>
+            <label class="small mb-1 d-block" for="xrBaseInput" style="color: var(--text-secondary);">Valor de 1x e do débito (R$)</label>
+            <input class="form-control mb-3" id="xrBaseInput" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Ex: 40,00"/>
+            <p class="small mb-2" style="color: var(--text-secondary);">Pílulas: os valores que aparecem como botões. Até 8. Ficam salvos neste aparelho.</p>
             <div class="ctw-xrc-list" id="xrCfgLista"></div>
             <div class="ctw-xrc-add">
                 <input class="form-control" id="xrCfgInput" type="text" inputmode="decimal" placeholder="Ex.: 15 ou 25,50" autocomplete="off"/>
                 <button class="btn btn-primary" id="xrCfgAdd" type="button">Adicionar</button>
             </div>
+            <div class="ctw-fx" id="ctwFxBox" data-dev-only>
+                <div class="ctw-fx-t">Valor a mais em mais parcelas</div>
+                <div id="ctwFxLista"></div>
+                <button type="button" class="ctw-fx-add" id="ctwFxAdd"><i class="bi bi-plus-lg"></i> Adicionar faixa</button>
+                <div class="ctw-fx-h" id="ctwFxAviso"></div>
+                <div class="ctw-fx-h">O valor de 1x e do débito vale até a primeira faixa. Cada faixa troca o valor a partir da parcela indicada.</div>
+            </div>
             <div class="d-flex justify-content-center mt-3">
                 <button class="btn btn-secondary" id="xrCfgOk" type="button">Concluído</button>
             </div>
+        </div>
+    </div>
+
+    <!-- Engrenagem do card (dev): o que editar no cadastro do sistema -->
+    <div class="custom-modal-overlay" id="ctwSysOverlay">
+        <div class="custom-modal-content ctw-sys">
+            <h4>Cadastro no sistema</h4>
+            <p class="small mb-1" id="ctwSysNome" style="color: var(--text-secondary);"></p>
+            <p class="text-warning small mb-3"><i class="bi bi-exclamation-triangle"></i> Muda o produto oficial para todo mundo.</p>
+            <button type="button" class="ctw-sys-r" data-sys="nome"><span><i class="bi bi-pencil"></i> Nome</span><i class="bi bi-chevron-right"></i></button>
+            <button type="button" class="ctw-sys-r" data-sys="valor"><span><i class="bi bi-cash-coin"></i> Valor</span><i class="bi bi-chevron-right"></i></button>
+            <button type="button" class="ctw-sys-r" data-sys="cores"><span><i class="bi bi-palette"></i> Cores</span><i class="bi bi-chevron-right"></i></button>
+            <div class="d-flex justify-content-center mt-3"><button type="button" class="btn btn-secondary" id="ctwSysFechar">Fechar</button></div>
         </div>
     </div>
 

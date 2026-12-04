@@ -1,7 +1,7 @@
 // sw.js — Central Workcell
 // Arquivo deve ficar na raiz do repositório (mesma pasta do index.html)
 
-const CACHE = 'ctw-396'; // Taxas > Por aparelho (dev): quantidade no card, valor a mais por faixa de parcelas, mesclar maquininhas com emenda corrigida, modo cliente (olho; segurar 3 s para mostrar)
+const CACHE = 'ctw-397'; // Taxas > Por aparelho (dev): layout compacto, gaveta de maquininhas com padrão, valor a mais sempre visível, coluna Cai, olho (segurar 1 s)
 
 // Arquivos do próprio app: baixados na instalação para o app abrir offline.
 const ARQUIVOS_DO_APP = [
