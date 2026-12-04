@@ -1617,10 +1617,12 @@
     <!-- Modal: atalhos de "valor a mais" (modo dev) -->
     <div class="custom-modal-overlay" id="xrCfgModalOverlay">
         <div class="custom-modal-content">
-            <h4>Valor a mais: pílulas e faixas</h4>
-            <label class="small mb-1 d-block" for="xrBaseInput" style="color: var(--text-secondary);">Valor de 1x e do débito (R$)</label>
+            <h4>Regra do valor a mais</h4>
+            <label class="small mb-1 d-block" for="xrNomeInput" style="color: var(--text-secondary);">Nome da regra</label>
+            <input class="form-control mb-3" id="xrNomeInput" type="text" maxlength="24" autocomplete="off" placeholder="Ex.: Regra dos 40"/>
+            <label class="small mb-1 d-block" for="xrBaseInput" style="color: var(--text-secondary);">Valor de 1x e do débito, até a primeira faixa (R$). Pode ser 0.</label>
             <input class="form-control mb-3" id="xrBaseInput" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Ex: 40,00"/>
-            <p class="small mb-2" style="color: var(--text-secondary);">Pílulas: os valores que aparecem como botões. Até 8. Ficam salvos neste aparelho.</p>
+            <p class="small mb-2" style="color: var(--text-secondary);">Pílulas (valem para todas as regras): os valores dos botões +. Até 8. Ficam salvos neste aparelho.</p>
             <div class="ctw-xrc-list" id="xrCfgLista"></div>
             <div class="ctw-xrc-add">
                 <input class="form-control" id="xrCfgInput" type="text" inputmode="decimal" placeholder="Ex.: 15 ou 25,50" autocomplete="off"/>
@@ -1631,14 +1633,9 @@
                 <div id="ctwFxLista"></div>
                 <button type="button" class="ctw-fx-add" id="ctwFxAdd"><i class="bi bi-plus-lg"></i> Adicionar faixa</button>
                 <div class="ctw-fx-h" id="ctwFxAviso"></div>
-                <div class="ctw-fx-h">O valor de 1x e do débito vale até a primeira faixa. Cada faixa troca o valor a partir da parcela indicada.</div>
+                <div class="ctw-fx-h">A regra vai de 1x até a última parcela. Cada faixa troca o valor a partir da parcela indicada. Use 0 onde não quiser valor a mais.</div>
             </div>
-            <div class="ctw-fx" id="xrRegBox" data-dev-only>
-                <div class="ctw-fx-t">Regras salvas</div>
-                <div class="ctw-xrc-list" id="xrRegLista"></div>
-                <button type="button" class="ctw-fx-add" id="xrRegSalvar"><i class="bi bi-plus-lg"></i> Salvar a configuração de cima como regra</button>
-                <div class="ctw-fx-h">Uma regra guarda o valor de 1x e as faixas juntos. Na tela, tocar nela aplica tudo de uma vez.</div>
-            </div>
+            <button type="button" class="ctw-fx-add ctw-rg-del" id="xrRegDel"><i class="bi bi-trash"></i> Excluir esta regra</button>
             <div class="d-flex justify-content-center mt-3">
                 <button class="btn btn-secondary" id="xrCfgOk" type="button">Concluído</button>
             </div>

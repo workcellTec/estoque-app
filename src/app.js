@@ -1337,6 +1337,7 @@ function openCalculatorSection(sectionId) {
         if(inputEntrada) inputEntrada.value = '';
         if(inputExtra) inputExtra.value = '';
         _semExtra = false;
+        if (ctwDevOn()) { try { ctwRegraAplicar(parseInt(safeStorage.getItem(CTW_RGSEL_KEY), 10) || 0, true); } catch (err) { /* sem regra ainda */ } }   // todo cálculo novo começa na última regra escolhida
 
         // Busca vinda do Início (campo do card ou atalho de aparelho recente)
         if (window.ctwBuscaPendente) {
@@ -2140,36 +2141,54 @@ function ctwHtmlSeparados(entrada) {
 // Cada faixa mostra o valor que entra naquele grupo de parcelas; tocar numa faixa e depois numa pílula soma o atalho nela.
 // Os valores das pílulas são do próprio usuário (nascem vazios), guardados neste aparelho. Quem esconde tudo é o olho do topo (modo cliente).
 const CTW_XR_KEY = 'ctwExtraRapido', CTW_XR_MAX = 8;
-// Regras: configuração completa do valor a mais (valor de 1x + faixas) guardada com um toque. Ex.: até 5x R$ 40, de 6x em diante R$ 100
-const CTW_RG_KEY = 'ctwExtraRegras', CTW_RG_MAX = 6;
+// Regras do valor a mais: cada regra cobre da parcela 1 até a última (valor de 1x + faixas) e pode ter R$ 0 onde não se quer valor.
+// Sempre existe ao menos uma; só a escolhida vale (fica verde) e as outras ficam opacas. A conta continua lendo o campo do valor de 1x e as faixas:
+// escolher uma regra copia os valores dela para lá, e editar a regra escolhida grava de volta.
+const CTW_RG_KEY = 'ctwExtraRegras', CTW_RGSEL_KEY = 'ctwExtraRegraSel', CTW_RG_MAX = 6;
+const ctwRegraAtual = () => ({ base: parseFloat(document.getElementById('valorExtraAparelho').value) || 0, faixas: ctwFaixas().map(f => ({ de: f.de, v: f.v })) });
 function ctwRegras() {
     let l = []; try { l = JSON.parse(safeStorage.getItem(CTW_RG_KEY) || '[]'); } catch (e) { l = []; }
-    return (Array.isArray(l) ? l : []).slice(0, CTW_RG_MAX).filter(r => r && Number.isFinite(+r.base) && Array.isArray(r.faixas))
-        .map(r => ({ base: +r.base, faixas: r.faixas.filter(f => f && +f.de >= 2 && Number.isFinite(+f.v)).map(f => ({ de: +f.de, v: +f.v })) }));
+    l = (Array.isArray(l) ? l : []).slice(0, CTW_RG_MAX).filter(r => r && Number.isFinite(+r.base) && Array.isArray(r.faixas))
+        .map((r, i) => ({ nome: String(r.nome || '').trim().slice(0, 24) || 'Regra ' + (i + 1), base: +r.base, faixas: r.faixas.filter(f => f && +f.de >= 2 && Number.isFinite(+f.v)).map(f => ({ de: +f.de, v: +f.v })).sort((a, b) => a.de - b.de) }));
+    if (!l.length) { l = [{ nome: 'Regra 1', ...ctwRegraAtual() }]; ctwRegrasSalvar(l); }   // a primeira regra nasce do que já está em uso
+    return l;
 }
-const ctwRegrasSalvar = l => safeStorage.setItem(CTW_RG_KEY, JSON.stringify(l.slice(0, CTW_RG_MAX)));
-const ctwRegraAtual = () => ({ base: parseFloat(document.getElementById('valorExtraAparelho').value) || 0, faixas: ctwFaixas().map(f => ({ de: f.de, v: f.v })) });
-const ctwRegraIgual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-function ctwRegraRot(r) {
-    const seg = [{ de: 1, v: r.base }, ...[...r.faixas].sort((a, b) => a.de - b.de)];
-    return seg.map((c, i) => {
-        const n = seg[i + 1], val = ctwBRL0(c.v);
-        if (!n) return seg.length === 1 ? `todas ${val}` : `${c.de}x+ ${val}`;
-        return (i === 0 ? `até ${n.de - 1}x ${val}` : `${c.de}x a ${n.de - 1}x ${val}`);
-    }).join(' · ');
+function ctwRegrasSalvar(l) { safeStorage.setItem(CTW_RG_KEY, JSON.stringify(l.slice(0, CTW_RG_MAX))); }
+const ctwRegraIgual = (a, b) => a.base === b.base && JSON.stringify(a.faixas) === JSON.stringify(b.faixas);
+const ctwRegraMax = () => { try { return ctwMaxParcelasMix(document.getElementById('machine3').value) || 21; } catch (e) { return 21; } };
+function ctwRegraSegs(r) {   // [{de, ate, v}] cobrindo 1 até a última parcela
+    const max = ctwRegraMax(), seg = [{ de: 1, v: r.base }, ...r.faixas.filter(f => f.de <= max)];
+    return seg.map((c, i) => ({ de: c.de, ate: seg[i + 1] ? seg[i + 1].de - 1 : max, v: c.v }));
 }
-function ctwRegraAplicar(i) {
+const ctwSegRot = c => c.de === c.ate ? `${c.de}x` : `${c.de}x a ${c.ate}x`;
+const ctwRegraRot = r => ctwRegraSegs(r).map(c => `${ctwSegRot(c)} ${ctwBRL0(c.v)}`).join(' · ');
+// Índice da regra que está valendo agora (a escolhida, se os valores ainda batem), ou -1
+function ctwRegraAtiva() {
+    const l = ctwRegras(), atual = ctwRegraAtual(), sel = parseInt(safeStorage.getItem(CTW_RGSEL_KEY), 10);
+    if (l[sel] && ctwRegraIgual(l[sel], atual)) return sel;
+    return l.findIndex(r => ctwRegraIgual(r, atual));
+}
+function ctwRegraAplicar(i, semCalculo) {
     const r = ctwRegras()[i]; if (!r) return;
+    safeStorage.setItem(CTW_RGSEL_KEY, String(i));
     document.getElementById('valorExtraAparelho').value = r.base > 0 ? String(r.base) : '';
     ctwFaixasSalvar(r.faixas.map(f => ({ de: String(f.de), v: String(f.v) })));
-    _semExtra = false; ctwFxRender(); calculateAparelho();
+    _semExtra = false; _xrSel = 0; ctwFxRender(); if (!semCalculo) calculateAparelho();
 }
-function ctwXrRegLista() {
-    const el = document.getElementById('xrRegLista'); if (!el) return;
-    const l = ctwRegras();
-    el.innerHTML = l.length ? l.map((r, i) => `<span class="ctw-xrc-chip"><span>${escapeHtml(ctwRegraRot(r))}</span><button type="button" data-xrg-del="${i}" aria-label="Remover regra"><i class="bi bi-x-lg"></i></button></span>`).join('')
-        : '<span class="small" style="color: var(--text-secondary);">Nenhuma regra ainda.</span>';
-    const b = document.getElementById('xrRegSalvar'); if (b) b.disabled = l.length >= CTW_RG_MAX;
+// Grava na regra escolhida o que está nos campos agora (valor de 1x + faixas) e, se vier, o novo nome
+function ctwRegraSync(i, nome) {
+    const l = ctwRegras(); if (!l[i]) return;
+    l[i] = { nome: (nome !== undefined ? String(nome).trim().slice(0, 24) : '') || l[i].nome, ...ctwRegraAtual() };
+    ctwRegrasSalvar(l);
+}
+function ctwRegraNova() {
+    const l = ctwRegras(); if (l.length >= CTW_RG_MAX) { showCustomModal({ message: 'Máximo de ' + CTW_RG_MAX + ' regras.' }); return -1; }
+    l.push({ nome: 'Regra ' + (l.length + 1), base: 0, faixas: [] }); ctwRegrasSalvar(l);
+    return l.length - 1;
+}
+function ctwRegraExcluir(i) {
+    const l = ctwRegras(); if (l.length <= 1) { showCustomModal({ message: 'É preciso ter pelo menos uma regra.' }); return false; }
+    l.splice(i, 1); ctwRegrasSalvar(l); ctwRegraAplicar(0); return true;
 }
 function ctwXrCfg() {
     let c = {};
@@ -2193,7 +2212,8 @@ let _xrSel = 0;   // faixa escolhida: 0 = "Valor adicional" (1x e débito), 1...
 // As faixas da tela: a primeira é o "Valor adicional" (de 1x até a parcela anterior à primeira faixa); depois, uma por faixa válida
 function ctwXrFaixas(extra) {
     const f = ctwFaixas(), chips = [{ de: 1, v: extra, fx: -1 }, ...f.map(x => ({ de: x.de, v: x.v, fx: x.i }))];
-    return chips.map((c, i) => ({ ...c, rot: chips.length === 1 ? 'Todas as parcelas' : i === chips.length - 1 ? `${c.de}x ou mais` : `${c.de}x a ${chips[i + 1].de - 1}x` }));
+    const max = ctwRegraMax();
+    return chips.filter(c => c.de <= max).map((c, i, l) => ({ ...c, rot: ctwSegRot({ de: c.de, ate: l[i + 1] ? l[i + 1].de - 1 : max }) }));
 }
 function ctwXrRender(extra) {
     const xr = document.getElementById('extraRapido'); if (!xr) return;
@@ -2204,15 +2224,25 @@ function ctwXrRender(extra) {
     const cfg = ctwXrCfg(), chips = ctwXrFaixas(extra);
     if (_xrSel >= chips.length) _xrSel = 0;
     const ic = (act, lbl, cls, icon) => `<button type="button" class="${cls}" data-xr-act="${act}" aria-label="${lbl}"><i class="bi ${icon}"></i></button>`;
-    const sem = _semExtra, regras = ctwRegras(), atual = ctwRegraAtual();
+    const sem = _semExtra, regras = ctwRegras(), ativa = sem ? -1 : ctwRegraAtiva();
     xr.classList.toggle('sem', sem);
     xr.innerHTML = `<div class="ctw-vm-top"><span class="ctw-vm-t">Valor a mais</span><button type="button" class="ctw-vm-sem${sem ? ' on' : ''}" data-xr-act="sem" aria-pressed="${sem}">Sem valor a mais</button></div>`
-        + `<div class="ctw-vm-s">${sem ? 'Nenhuma parcela leva valor a mais' : 'somando em ' + chips[_xrSel].rot}</div>`
-        + `<div class="ctw-vm-fx">${chips.map((c, i) => `<button type="button" class="${i === _xrSel ? 'on' : ''}" data-xr-fx="${i}" aria-pressed="${i === _xrSel}"><small>${c.rot}</small><b>${ctwBRL0(c.v)}</b></button>`).join('')}</div>`
-        + (regras.length ? `<div class="ctw-vm-rg">${regras.map((r, i) => `<button type="button" class="${!sem && ctwRegraIgual(r, atual) ? 'on' : ''}" data-xr-rg="${i}">${escapeHtml(ctwRegraRot(r))}</button>`).join('')}</div>` : '')
-        + `<div class="ctw-vm-pl">${cfg.vals.map(v => `<button type="button" class="pil" data-xr="${v}" aria-label="Somar R$ ${v}">+${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}</button>`).join('')}`
-        + (cfg.vals.length ? '' : '<span class="ctw-vm-dica">Sem atalhos: toque na engrenagem para criar.</span>')
-        + ic('cfg', 'Configurar pílulas e faixas', 'ic', 'bi-gear') + '</div>';
+        + `<div class="ctw-vm-rg">${regras.map((r, i) => `<div class="ctw-rg${i === ativa ? ' on' : ''}"><button type="button" class="ctw-rg-b" data-xr-rg="${i}" aria-pressed="${i === ativa}"><b>${escapeHtml(r.nome)}</b><small>${escapeHtml(ctwRegraRot(r))}</small></button>${i === ativa ? '<button type="button" class="ctw-rg-e" data-xr-act="cfg" aria-label="Editar regra"><i class="bi bi-pencil"></i></button>' : ''}</div>`).join('')}`
+        + (regras.length < CTW_RG_MAX ? '<button type="button" class="ctw-rg-n" data-xr-act="nova"><i class="bi bi-plus-lg"></i> Nova regra</button>' : '') + '</div>'
+        + (ativa >= 0 ? `<div class="ctw-vm-s">Ajuste rápido · somando em ${chips[_xrSel].rot}</div>`
+            + `<div class="ctw-vm-fx">${chips.map((c, i) => `<button type="button" class="${i === _xrSel ? 'on' : ''}" data-xr-fx="${i}" aria-pressed="${i === _xrSel}"><small>${c.rot}</small><b>${ctwBRL0(c.v)}</b></button>`).join('')}</div>`
+            + `<div class="ctw-vm-pl">${cfg.vals.map(v => `<button type="button" class="pil" data-xr="${v}" aria-label="Somar R$ ${v}">+${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}</button>`).join('')}`
+            + (cfg.vals.length ? '' : '<span class="ctw-vm-dica">Sem atalhos: abra a regra (lápis) para criar.</span>') + '</div>' : '');
+}
+function ctwXrAbrirRegra() {
+    const i = ctwRegraAtiva(); if (i < 0) return;
+    const r = ctwRegras()[i];
+    document.getElementById('xrNomeInput').value = r.nome;
+    document.getElementById('xrCfgModalOverlay').dataset.regra = String(i);
+    ctwXrCfgLista(); document.getElementById('xrCfgInput').value = '';
+    document.getElementById('xrBaseInput').value = document.getElementById('valorExtraAparelho').value;
+    ctwFxRender();
+    document.getElementById('xrCfgModalOverlay').classList.add('active');
 }
 function ctwXrCfgLista() {
     const cfg = ctwXrCfg();
@@ -6621,10 +6651,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (act && act.dataset.xrAct === 'sem') { _semExtra = !_semExtra; ctwXrRender(); calculateAparelho(); return; }
         const rg = e.target.closest('[data-xr-rg]');
         if (rg) { ctwRegraAplicar(parseInt(rg.dataset.xrRg, 10)); return; }
-        if (fxBtn) { _xrSel = parseInt(fxBtn.dataset.xrFx, 10) || 0; if (_semExtra) { _semExtra = false; calculateAparelho(); } ctwXrRender(); return; }
+        if (act && act.dataset.xrAct === 'nova') { const i = ctwRegraNova(); if (i >= 0) { ctwRegraAplicar(i); ctwXrAbrirRegra(); } return; }
+        if (fxBtn) { _xrSel = parseInt(fxBtn.dataset.xrFx, 10) || 0; ctwXrRender(); return; }
         const pil = e.target.closest('[data-xr]');
         if (pil) {
-            _semExtra = false;
+            const idx = ctwRegraAtiva();
+            if (idx < 0) return;   // sem regra valendo, a pílula não tem onde somar
             const chips = ctwXrFaixas(parseFloat(campo.value) || 0), c = chips[_xrSel] || chips[0];
             const novo = Math.round((c.v + parseFloat(pil.dataset.xr)) * 100) / 100;
             if (c.fx < 0) campo.value = novo > 0 ? String(novo) : '';
@@ -6633,14 +6665,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!l[c.fx]) return;
                 l[c.fx].v = String(novo); ctwFaixasSalvar(l); ctwFxRender();
             }
+            ctwRegraSync(idx);
             calculateAparelho();
             return;
         }
-        if (act && act.dataset.xrAct === 'cfg') {
-            ctwXrCfgLista(); ctwXrRegLista(); document.getElementById('xrCfgInput').value = '';
-            document.getElementById('xrBaseInput').value = campo.value;
-            document.getElementById('xrCfgModalOverlay').classList.add('active');
-        }
+        if (act && act.dataset.xrAct === 'cfg') ctwXrAbrirRegra();
     });
     // Valor de 1x e débito digitado no modal de configuração
     document.getElementById('xrBaseInput')?.addEventListener('input', (e) => {
@@ -6648,19 +6677,18 @@ document.addEventListener('DOMContentLoaded', () => {
         calculateAparelho();
     });
     const xrOverlay = document.getElementById('xrCfgModalOverlay');
-    const xrFechar = () => { xrOverlay.classList.remove('active'); ctwXrRender(); };
+    const xrFechar = () => {
+        const i = parseInt(xrOverlay.dataset.regra, 10);
+        if (xrOverlay.classList.contains('active') && Number.isInteger(i)) ctwRegraSync(i, document.getElementById('xrNomeInput').value);
+        xrOverlay.classList.remove('active'); ctwXrRender(); calculateAparelho();
+    };
     document.getElementById('xrCfgAdd')?.addEventListener('click', ctwXrAdicionar);
     document.getElementById('xrCfgInput')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ctwXrAdicionar(); } });
     document.getElementById('xrCfgOk')?.addEventListener('click', xrFechar);
     xrOverlay?.addEventListener('click', (e) => { if (e.target === xrOverlay) xrFechar(); });
-    document.getElementById('xrRegSalvar')?.addEventListener('click', () => {
-        const atual = ctwRegraAtual(), l = ctwRegras();
-        if (l.some(r => ctwRegraIgual(r, atual))) { showCustomModal({ message: 'Essa regra já está salva.' }); return; }
-        l.push(atual); ctwRegrasSalvar(l); ctwXrRegLista();
-    });
-    document.getElementById('xrRegLista')?.addEventListener('click', (e) => {
-        const d = e.target.closest('[data-xrg-del]'); if (!d) return;
-        const l = ctwRegras(); l.splice(parseInt(d.dataset.xrgDel, 10), 1); ctwRegrasSalvar(l); ctwXrRegLista(); ctwXrRender();
+    document.getElementById('xrRegDel')?.addEventListener('click', () => {
+        const i = parseInt(xrOverlay.dataset.regra, 10);
+        if (ctwRegraExcluir(i)) { xrOverlay.classList.remove('active'); ctwXrRender(); }
     });
     document.getElementById('xrCfgLista')?.addEventListener('click', (e) => {
         const d = e.target.closest('[data-xrc-del]'); if (!d) return;
