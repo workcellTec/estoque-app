@@ -2140,6 +2140,37 @@ function ctwHtmlSeparados(entrada) {
 // Cada faixa mostra o valor que entra naquele grupo de parcelas; tocar numa faixa e depois numa pílula soma o atalho nela.
 // Os valores das pílulas são do próprio usuário (nascem vazios), guardados neste aparelho. Quem esconde tudo é o olho do topo (modo cliente).
 const CTW_XR_KEY = 'ctwExtraRapido', CTW_XR_MAX = 8;
+// Regras: configuração completa do valor a mais (valor de 1x + faixas) guardada com um toque. Ex.: até 5x R$ 40, de 6x em diante R$ 100
+const CTW_RG_KEY = 'ctwExtraRegras', CTW_RG_MAX = 6;
+function ctwRegras() {
+    let l = []; try { l = JSON.parse(safeStorage.getItem(CTW_RG_KEY) || '[]'); } catch (e) { l = []; }
+    return (Array.isArray(l) ? l : []).slice(0, CTW_RG_MAX).filter(r => r && Number.isFinite(+r.base) && Array.isArray(r.faixas))
+        .map(r => ({ base: +r.base, faixas: r.faixas.filter(f => f && +f.de >= 2 && Number.isFinite(+f.v)).map(f => ({ de: +f.de, v: +f.v })) }));
+}
+const ctwRegrasSalvar = l => safeStorage.setItem(CTW_RG_KEY, JSON.stringify(l.slice(0, CTW_RG_MAX)));
+const ctwRegraAtual = () => ({ base: parseFloat(document.getElementById('valorExtraAparelho').value) || 0, faixas: ctwFaixas().map(f => ({ de: f.de, v: f.v })) });
+const ctwRegraIgual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function ctwRegraRot(r) {
+    const seg = [{ de: 1, v: r.base }, ...[...r.faixas].sort((a, b) => a.de - b.de)];
+    return seg.map((c, i) => {
+        const n = seg[i + 1], val = ctwBRL0(c.v);
+        if (!n) return seg.length === 1 ? `todas ${val}` : `${c.de}x+ ${val}`;
+        return (i === 0 ? `até ${n.de - 1}x ${val}` : `${c.de}x a ${n.de - 1}x ${val}`);
+    }).join(' · ');
+}
+function ctwRegraAplicar(i) {
+    const r = ctwRegras()[i]; if (!r) return;
+    document.getElementById('valorExtraAparelho').value = r.base > 0 ? String(r.base) : '';
+    ctwFaixasSalvar(r.faixas.map(f => ({ de: String(f.de), v: String(f.v) })));
+    _semExtra = false; ctwFxRender(); calculateAparelho();
+}
+function ctwXrRegLista() {
+    const el = document.getElementById('xrRegLista'); if (!el) return;
+    const l = ctwRegras();
+    el.innerHTML = l.length ? l.map((r, i) => `<span class="ctw-xrc-chip"><span>${escapeHtml(ctwRegraRot(r))}</span><button type="button" data-xrg-del="${i}" aria-label="Remover regra"><i class="bi bi-x-lg"></i></button></span>`).join('')
+        : '<span class="small" style="color: var(--text-secondary);">Nenhuma regra ainda.</span>';
+    const b = document.getElementById('xrRegSalvar'); if (b) b.disabled = l.length >= CTW_RG_MAX;
+}
 function ctwXrCfg() {
     let c = {};
     try { c = JSON.parse(safeStorage.getItem(CTW_XR_KEY) || '{}') || {}; } catch (e) { c = {}; }
@@ -2173,11 +2204,12 @@ function ctwXrRender(extra) {
     const cfg = ctwXrCfg(), chips = ctwXrFaixas(extra);
     if (_xrSel >= chips.length) _xrSel = 0;
     const ic = (act, lbl, cls, icon) => `<button type="button" class="${cls}" data-xr-act="${act}" aria-label="${lbl}"><i class="bi ${icon}"></i></button>`;
-    const sem = _semExtra;
+    const sem = _semExtra, regras = ctwRegras(), atual = ctwRegraAtual();
     xr.classList.toggle('sem', sem);
     xr.innerHTML = `<div class="ctw-vm-top"><span class="ctw-vm-t">Valor a mais</span><button type="button" class="ctw-vm-sem${sem ? ' on' : ''}" data-xr-act="sem" aria-pressed="${sem}">Sem valor a mais</button></div>`
         + `<div class="ctw-vm-s">${sem ? 'Nenhuma parcela leva valor a mais' : 'somando em ' + chips[_xrSel].rot}</div>`
         + `<div class="ctw-vm-fx">${chips.map((c, i) => `<button type="button" class="${i === _xrSel ? 'on' : ''}" data-xr-fx="${i}" aria-pressed="${i === _xrSel}"><small>${c.rot}</small><b>${ctwBRL0(c.v)}</b></button>`).join('')}</div>`
+        + (regras.length ? `<div class="ctw-vm-rg">${regras.map((r, i) => `<button type="button" class="${!sem && ctwRegraIgual(r, atual) ? 'on' : ''}" data-xr-rg="${i}">${escapeHtml(ctwRegraRot(r))}</button>`).join('')}</div>` : '')
         + `<div class="ctw-vm-pl">${cfg.vals.map(v => `<button type="button" class="pil" data-xr="${v}" aria-label="Somar R$ ${v}">+${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}</button>`).join('')}`
         + (cfg.vals.length ? '' : '<span class="ctw-vm-dica">Sem atalhos: toque na engrenagem para criar.</span>')
         + ic('cfg', 'Configurar pílulas e faixas', 'ic', 'bi-gear') + '</div>';
@@ -6587,6 +6619,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const fxBtn = e.target.closest('[data-xr-fx]');
         const act = e.target.closest('[data-xr-act]');
         if (act && act.dataset.xrAct === 'sem') { _semExtra = !_semExtra; ctwXrRender(); calculateAparelho(); return; }
+        const rg = e.target.closest('[data-xr-rg]');
+        if (rg) { ctwRegraAplicar(parseInt(rg.dataset.xrRg, 10)); return; }
         if (fxBtn) { _xrSel = parseInt(fxBtn.dataset.xrFx, 10) || 0; if (_semExtra) { _semExtra = false; calculateAparelho(); } ctwXrRender(); return; }
         const pil = e.target.closest('[data-xr]');
         if (pil) {
@@ -6603,7 +6637,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         if (act && act.dataset.xrAct === 'cfg') {
-            ctwXrCfgLista(); document.getElementById('xrCfgInput').value = '';
+            ctwXrCfgLista(); ctwXrRegLista(); document.getElementById('xrCfgInput').value = '';
             document.getElementById('xrBaseInput').value = campo.value;
             document.getElementById('xrCfgModalOverlay').classList.add('active');
         }
@@ -6619,6 +6653,15 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('xrCfgInput')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ctwXrAdicionar(); } });
     document.getElementById('xrCfgOk')?.addEventListener('click', xrFechar);
     xrOverlay?.addEventListener('click', (e) => { if (e.target === xrOverlay) xrFechar(); });
+    document.getElementById('xrRegSalvar')?.addEventListener('click', () => {
+        const atual = ctwRegraAtual(), l = ctwRegras();
+        if (l.some(r => ctwRegraIgual(r, atual))) { showCustomModal({ message: 'Essa regra já está salva.' }); return; }
+        l.push(atual); ctwRegrasSalvar(l); ctwXrRegLista();
+    });
+    document.getElementById('xrRegLista')?.addEventListener('click', (e) => {
+        const d = e.target.closest('[data-xrg-del]'); if (!d) return;
+        const l = ctwRegras(); l.splice(parseInt(d.dataset.xrgDel, 10), 1); ctwRegrasSalvar(l); ctwXrRegLista(); ctwXrRender();
+    });
     document.getElementById('xrCfgLista')?.addEventListener('click', (e) => {
         const d = e.target.closest('[data-xrc-del]'); if (!d) return;
         const cfg = ctwXrCfg(); cfg.vals = cfg.vals.filter(v => v !== parseFloat(d.dataset.xrcDel)); ctwXrSalvar(cfg); ctwXrCfgLista(); ctwXrRender();

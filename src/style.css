@@ -4462,3 +4462,9 @@ html.ctw-dev .ctw-tb-dev { flex-direction: row; align-items: center; justify-con
 .ctw-vm-sem { min-height: 34px; padding: 0 12px; border-radius: 17px; border: 1px dashed var(--chapa-warn-bd); background: none; color: var(--status-warn); font-size: .8rem; font-weight: 600; -webkit-tap-highlight-color: transparent; }
 .ctw-vm-sem.on { background: var(--status-warn); color: #111; border-style: solid; }
 #extraRapido.sem .ctw-vm-fx, #extraRapido.sem .ctw-vm-pl { opacity: .4; }
+
+/* Valor a mais: regras salvas (valor de 1x + faixas com um toque) */
+.ctw-vm-rg { display: flex; flex-wrap: wrap; gap: 6px; }
+.ctw-vm-rg button { min-height: 38px; padding: 4px 12px; border-radius: 19px; border: 1px solid var(--input-border); background: var(--input-bg); color: var(--text-color); font-size: .78rem; font-weight: 500; text-align: left; -webkit-tap-highlight-color: transparent; }
+.ctw-vm-rg button.on { border-color: var(--primary-color); color: var(--primary-color); background: var(--chapa-ok); }
+#extraRapido.sem .ctw-vm-rg { opacity: .4; }
