@@ -4343,7 +4343,6 @@ html.ctw-at-ia-off [data-dev-atalho="ia"], html.ctw-at-precos-off [data-dev-atal
 .ctw-qtd button[data-qtd="1"] { color: var(--primary-color); }
 .ctw-qtd button:disabled { opacity: .35; }
 .ctw-qtd-n { min-width: 40px; align-self: stretch; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 600; font-size: 1.05rem; border-left: 1px solid var(--input-border); border-right: 1px solid var(--input-border); }
-.ctw-vm-pl .ic.zr { width: auto; padding: 0 14px; }
 .ctw-vm-dica { flex: 1 1 100%; font-size: .75rem; color: var(--text-secondary); }
 .ctw-fx { margin: 6px 0 12px; }
 .ctw-fx-t { font-size: .82rem; color: var(--text-secondary); margin-bottom: 8px; }
@@ -4458,3 +4457,8 @@ html.ctw-dev .ctw-tb-dev { flex-direction: row; align-items: center; justify-con
 .ctw-mvbtn input { position: absolute; opacity: 0; width: 0; height: 0; }
 .ctw-mvbtn:has(input:checked) { border-color: var(--primary-color); background: rgba(var(--primary-color-rgb), .15); color: var(--primary-color); }
 .ctw-mvbtn:has(input:focus-visible) { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+
+/* Valor a mais: botão "Sem valor a mais" (desliga o extra de todas as parcelas sem apagar nada) */
+.ctw-vm-sem { min-height: 34px; padding: 0 12px; border-radius: 17px; border: 1px dashed var(--chapa-warn-bd); background: none; color: var(--status-warn); font-size: .8rem; font-weight: 600; -webkit-tap-highlight-color: transparent; }
+.ctw-vm-sem.on { background: var(--status-warn); color: #111; border-style: solid; }
+#extraRapido.sem .ctw-vm-fx, #extraRapido.sem .ctw-vm-pl { opacity: .4; }

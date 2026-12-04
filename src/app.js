@@ -1336,6 +1336,7 @@ function openCalculatorSection(sectionId) {
         const inputExtra = document.getElementById('valorExtraAparelho');
         if(inputEntrada) inputEntrada.value = '';
         if(inputExtra) inputExtra.value = '';
+        _semExtra = false;
 
         // Busca vinda do Início (campo do card ou atalho de aparelho recente)
         if (window.ctwBuscaPendente) {
@@ -1946,7 +1947,11 @@ function ctwFaixasAnalisa() {
 }
 const ctwFaixas = () => ctwFaixasAnalisa().filter(f => f.bom).sort((a, b) => a.de - b.de);
 // Valor a mais na parcela n: o "Valor adicional" (1x e débito) até a primeira faixa; depois, o valor da última faixa que já começou
+// "Sem valor a mais": desliga o extra em TODAS as parcelas (1x a 21x) sem apagar o que está salvo (valor de 1x, faixas e pílulas)
+let _semExtra = false;
+const ctwSemExtra = () => _semExtra && ctwDevOn();
 function ctwExtraPara(n, base) {
+    if (ctwSemExtra()) return 0;
     if (!ctwDevOn() || n < 2) return base;
     let v = base;
     ctwFaixas().forEach(f => { if (f.de <= n) v = f.v; });
@@ -2103,7 +2108,7 @@ function ctwTextoEtiqueta() {
 }
 // "Separados": um item por produto (iguais viram um só, "cada"). Cada um leva o extra inteiro; a entrada não entra
 function ctwSepProdutos(machine, brand) {
-    const extra = parseFloat(document.getElementById('valorExtraAparelho').value) || 0, avExtra = ctwAvistaCfg().extra, g = new Map();
+    const extra = ctwSemExtra() ? 0 : parseFloat(document.getElementById('valorExtraAparelho').value) || 0, avExtra = ctwAvistaCfg().extra, g = new Map();
     carrinhoDeAparelhos.forEach(p => {
         const k = p.nome + '|' + (parseFloat(p.valor) || 0);   // mesmo nome com valor ajustado diferente nao se funde
         if (!g.has(k)) g.set(k, { nome: p.nome, qtd: 0, valor: parseFloat(p.valor) || 0 });
@@ -2168,10 +2173,12 @@ function ctwXrRender(extra) {
     const cfg = ctwXrCfg(), chips = ctwXrFaixas(extra);
     if (_xrSel >= chips.length) _xrSel = 0;
     const ic = (act, lbl, cls, icon) => `<button type="button" class="${cls}" data-xr-act="${act}" aria-label="${lbl}"><i class="bi ${icon}"></i></button>`;
-    xr.innerHTML = `<div class="ctw-vm-top"><span class="ctw-vm-t">Valor a mais</span><span class="ctw-vm-s">somando em ${chips[_xrSel].rot}</span></div>`
+    const sem = _semExtra;
+    xr.classList.toggle('sem', sem);
+    xr.innerHTML = `<div class="ctw-vm-top"><span class="ctw-vm-t">Valor a mais</span><button type="button" class="ctw-vm-sem${sem ? ' on' : ''}" data-xr-act="sem" aria-pressed="${sem}">Sem valor a mais</button></div>`
+        + `<div class="ctw-vm-s">${sem ? 'Nenhuma parcela leva valor a mais' : 'somando em ' + chips[_xrSel].rot}</div>`
         + `<div class="ctw-vm-fx">${chips.map((c, i) => `<button type="button" class="${i === _xrSel ? 'on' : ''}" data-xr-fx="${i}" aria-pressed="${i === _xrSel}"><small>${c.rot}</small><b>${ctwBRL0(c.v)}</b></button>`).join('')}</div>`
         + `<div class="ctw-vm-pl">${cfg.vals.map(v => `<button type="button" class="pil" data-xr="${v}" aria-label="Somar R$ ${v}">+${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}</button>`).join('')}`
-        + ic('zero', 'Tirar o valor a mais desta faixa', cfg.vals.length ? 'ic' : 'ic zr', 'bi-arrow-counterclockwise')
         + (cfg.vals.length ? '' : '<span class="ctw-vm-dica">Sem atalhos: toque na engrenagem para criar.</span>')
         + ic('cfg', 'Configurar pílulas e faixas', 'ic', 'bi-gear') + '</div>';
 }
@@ -2252,9 +2259,9 @@ function calculateAparelho() {
     const resultDiv = document.getElementById('resultCalcularPorAparelho');
     const exportContainer = document.getElementById('exportAparelhoContainer');
     const entradaValue = ctwEntradaVal();
-    const extraValue = parseFloat(document.getElementById('valorExtraAparelho').value) || 0;
+    const extraValue = ctwSemExtra() ? 0 : parseFloat(document.getElementById('valorExtraAparelho').value) || 0;
     ctwAtualizaFab();   // a tabela vai ser refeita: as linhas marcadas somem junto
-    ctwXrRender(extraValue);   // atalhos de "valor a mais" (dev)
+    ctwXrRender();   // atalhos de "valor a mais" (dev)
     ctwCliAplicar();   // modo cliente (dev)
     ctwMixRender();    // segunda maquininha (dev)
 
@@ -6578,11 +6585,14 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('extraRapido')?.addEventListener('click', (e) => {
         const campo = document.getElementById('valorExtraAparelho');
         const fxBtn = e.target.closest('[data-xr-fx]');
-        if (fxBtn) { _xrSel = parseInt(fxBtn.dataset.xrFx, 10) || 0; ctwXrRender(); return; }
-        const pil = e.target.closest('[data-xr]'), act = e.target.closest('[data-xr-act]');
-        if (pil || (act && act.dataset.xrAct === 'zero')) {
+        const act = e.target.closest('[data-xr-act]');
+        if (act && act.dataset.xrAct === 'sem') { _semExtra = !_semExtra; ctwXrRender(); calculateAparelho(); return; }
+        if (fxBtn) { _xrSel = parseInt(fxBtn.dataset.xrFx, 10) || 0; if (_semExtra) { _semExtra = false; calculateAparelho(); } ctwXrRender(); return; }
+        const pil = e.target.closest('[data-xr]');
+        if (pil) {
+            _semExtra = false;
             const chips = ctwXrFaixas(parseFloat(campo.value) || 0), c = chips[_xrSel] || chips[0];
-            const novo = pil ? Math.round((c.v + parseFloat(pil.dataset.xr)) * 100) / 100 : 0;
+            const novo = Math.round((c.v + parseFloat(pil.dataset.xr)) * 100) / 100;
             if (c.fx < 0) campo.value = novo > 0 ? String(novo) : '';
             else {
                 const l = ctwFaixasRaw();
