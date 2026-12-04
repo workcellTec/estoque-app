@@ -1313,6 +1313,9 @@ function openCalculatorSection(sectionId) {
     });
     const histBtn = document.getElementById('calcHistBtn');
     if (histBtn) histBtn.hidden = sectionId !== 'calcularPorAparelho';
+    const cliBtnTop = document.getElementById('ctwCliBtn');
+    if (cliBtnTop) cliBtnTop.hidden = sectionId !== 'calcularPorAparelho';
+    if (sectionId === 'calcularPorAparelho') ctwCliAplicar();   // o modo cliente já vale na primeira pintura da tela
 
     if (sectionId !== 'calcularPorAparelho') {
         currentlySelectedProductForCalc = null;
@@ -1718,9 +1721,17 @@ function renderCarrinho() {
         return;
     }
 
-    // Cria um card bonito para cada produto na lista
+    // Cria um card bonito para cada produto na lista (dev: unidades iguais ficam num card só, com a quantidade)
+    const dev = ctwDevOn(), vistos = new Set();
     carrinhoDeAparelhos.forEach((product, index) => {
-        
+        let qtd = 1;
+        if (dev) {
+            const k = ctwChaveItem(product);
+            if (vistos.has(k)) return;
+            vistos.add(k);
+            qtd = ctwGrupoIdx(index).length;
+        }
+
         // Lógica da data
         let dateInfo = "Verificado hoje";
         if (product.lastCheckedTimestamp) {
@@ -1763,6 +1774,7 @@ function renderCarrinho() {
             <div class="product-action-colors">
                 ${colorsHtml}
             </div>
+            ${dev ? `<div class="ctw-qtd-row"><span>Quantidade</span><div class="ctw-qtd" role="group" aria-label="Quantidade"><button type="button" data-qtd="-1" data-index="${index}" aria-label="Diminuir quantidade"${qtd <= 1 ? ' disabled' : ''}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><span class="ctw-qtd-n" aria-live="polite">${qtd}</span><button type="button" data-qtd="1" data-index="${index}" aria-label="Aumentar quantidade"${qtd >= CTW_QTD_MAX ? ' disabled' : ''}><i class="bi bi-plus-lg"></i></button></div></div>` : ''}
 
             <div class="product-adjust-panel">
                 <span class="adjust-label"><i class="bi bi-sliders"></i> Ajustar neste cálculo</span>
@@ -1804,8 +1816,31 @@ function renderCarrinho() {
 
 
 
+// Dev: o carrinho continua com um item por unidade (o resto do app não muda); o card junta os iguais e mostra a quantidade
+const ctwChaveItem = p => [p.id, p.nome, parseFloat(p.valor) || 0, p.valorOriginal === undefined ? '' : p.valorOriginal].join('|');
+function ctwGrupoIdx(index) {
+    const it = carrinhoDeAparelhos[index];
+    if (!it) return [];
+    if (!ctwDevOn()) return [Number(index)];
+    const k = ctwChaveItem(it);
+    return carrinhoDeAparelhos.reduce((a, p, i) => (ctwChaveItem(p) === k && a.push(i), a), []);
+}
+const CTW_QTD_MAX = 20;
+function ctwMudarQtd(index, delta) {
+    const g = ctwGrupoIdx(index);
+    if (!g.length || !ctwDevOn()) return;
+    if (delta > 0) {
+        if (g.length >= CTW_QTD_MAX) return;
+        carrinhoDeAparelhos.splice(g[g.length - 1] + 1, 0, { ...carrinhoDeAparelhos[g[0]] });
+        if (carrinhoDeAparelhos.length === 2) showCustomModal({ message: "Múltiplos produtos: Textos de etiqueta desativados." });
+    } else if (g.length > 1) {
+        carrinhoDeAparelhos.splice(g[g.length - 1], 1);
+    }
+    renderCarrinho();
+    calculateAparelho();
+}
 function removerDoCarrinho(index) {
-    carrinhoDeAparelhos.splice(index, 1);
+    ctwGrupoIdx(index).reverse().forEach(i => carrinhoDeAparelhos.splice(i, 1));   // dev: tira o card inteiro (todas as unidades)
     renderCarrinho();
     calculateAparelho();
 }
@@ -1828,6 +1863,118 @@ function ctwParcelaCredito(base, n, machine, brand) {
     let parcela = bruto / n, total = bruto;
     if (safeStorage.getItem('ctwArredondarEnabled') === 'true') { parcela = Math.floor(parcela) + 0.90; total = parcela * n; }
     return { parcela, total };
+}
+// ── Por aparelho (dev): valor a mais por faixa de parcelas, mesclar maquininhas e modo cliente ──
+// Tudo isto só vale com o modo dev ligado. Sem ele a conta é a de sempre: um extra só e uma maquininha só.
+const CTW_FX_KEY = 'ctwExtraFaixas', CTW_MIX_KEY = 'ctwMesclarCfg', CTW_CLI_KEY = 'ctwModoCliente';
+const CTW_FX_MAX = 4;        // faixas além do "Valor adicional" (que vale de 1x e no débito)
+const CTW_EMENDA_MIN = 30;   // R$ mínimos entre o total de uma parcela e o da anterior, depois da troca de maquininha
+const ctwDevOn = () => !!(window.ctwEhDev && window.ctwEhDev());
+// Faixas como foram digitadas (a tela mostra isto, mesmo com campo em branco)
+function ctwFaixasRaw() {
+    let l = []; try { l = JSON.parse(safeStorage.getItem(CTW_FX_KEY) || '[]'); } catch (e) { l = []; }
+    return (Array.isArray(l) ? l : []).slice(0, CTW_FX_MAX).map(f => ({ de: String((f && f.de) ?? ''), v: String((f && f.v) ?? '') }));
+}
+const ctwFaixasSalvar = l => safeStorage.setItem(CTW_FX_KEY, JSON.stringify(l.slice(0, CTW_FX_MAX)));
+// Faixas válidas para a conta: parcela inicial de 2 a 99, sem repetir, valor preenchido
+function ctwFaixasAnalisa() {
+    const vistos = new Set();
+    return ctwFaixasRaw().map((f, i) => {
+        const de = parseInt(f.de, 10), v = f.v.trim() === '' ? null : Math.round((parseFloat(f.v.replace(',', '.')) || 0) * 100) / 100;
+        const bom = de >= 2 && de <= 99 && v !== null && v >= 0 && v <= 99999 && !vistos.has(de);
+        if (bom) vistos.add(de);
+        return { i, de, v, bom };
+    });
+}
+const ctwFaixas = () => ctwFaixasAnalisa().filter(f => f.bom).sort((a, b) => a.de - b.de);
+// Valor a mais na parcela n: o "Valor adicional" (1x e débito) até a primeira faixa; depois, o valor da última faixa que já começou
+function ctwExtraPara(n, base) {
+    if (!ctwDevOn() || n < 2) return base;
+    let v = base;
+    ctwFaixas().forEach(f => { if (f.de <= n) v = f.v; });
+    return v;
+}
+function ctwMixCfg() {
+    let c = {}; try { c = JSON.parse(safeStorage.getItem(CTW_MIX_KEY) || '{}') || {}; } catch (e) { c = {}; }
+    return { on: c.on === true, machine: typeof c.machine === 'string' ? c.machine : '' };
+}
+const ctwMixSalvar = c => safeStorage.setItem(CTW_MIX_KEY, JSON.stringify(c));
+// Segunda maquininha que completa as parcelas da principal (só se for outra e for mais longe); senão, null
+function ctwMixMaquina(machine) {
+    if (!ctwDevOn()) return null;
+    const c = ctwMixCfg();
+    if (!c.on || !c.machine || c.machine === machine || !rates[c.machine]) return null;
+    return ctwMaxParcelas(c.machine) > ctwMaxParcelas(machine) ? c.machine : null;
+}
+const ctwMaxParcelasMix = machine => ctwMaxParcelas(ctwMixMaquina(machine) || machine);
+// Todas as parcelas de crédito, em ordem. baseDe(n) é o valor a parcelar na parcela n (<= 0 pula a linha).
+// Da primeira parcela da segunda maquininha em diante o total nunca fica menor que o da anterior + CTW_EMENDA_MIN:
+// se a taxa menor derrubar o total, sobe o valor embutido (e assim em cadeia). Com "arredondar .90", a parcela continua terminando em ,90.
+function ctwSerieCredito(machine, brand, baseDe) {
+    const m2 = ctwMixMaquina(machine), lim = ctwMaxParcelas(machine), max = m2 ? ctwMaxParcelas(m2) : lim;
+    const arred = safeStorage.getItem('ctwArredondarEnabled') === 'true';
+    const out = []; let ant = 0, viuMix = false;
+    for (let n = 1; n <= max; n++) {
+        const base = baseDe(n);
+        if (!(base > 0)) continue;
+        const misto = n > lim, c = ctwParcelaCredito(base, n, misto ? m2 : machine, brand);
+        if (!c) continue;
+        let parcela = c.parcela, total = c.total, aj = 0;
+        const piso = ant + CTW_EMENDA_MIN;
+        if (misto && ant > 0 && total < piso - 0.005) {
+            if (arred) { parcela = Math.max(0, Math.ceil(piso / n - 0.90 - 1e-9)) + 0.90; total = parcela * n; }
+            else { total = piso; parcela = total / n; }
+            aj = total - c.total;
+        }
+        out.push({ n, parcela, total, aj, ini: misto && !viuMix });
+        if (misto) viuMix = true;
+        ant = total;
+    }
+    return out;
+}
+// Modo cliente: esconde tudo que denuncia o valor a mais (CSS "html.ctw-cli"); o valor continua entrando na conta.
+// 1 toque no olho liga; para desligar é preciso SEGURAR o olho por 3 s (toque curto não faz nada), assim o cliente não desfaz sem querer.
+const ctwCliOn = () => ctwDevOn() && safeStorage.getItem(CTW_CLI_KEY) === '1';
+function ctwCliAplicar() {
+    const on = ctwCliOn(), b = document.getElementById('ctwCliBtn');
+    document.documentElement.classList.toggle('ctw-cli', on);
+    if (b) {
+        b.setAttribute('aria-pressed', String(on));
+        b.setAttribute('aria-label', on ? 'Valor a mais oculto. Segure 3 segundos para mostrar' : 'Ocultar as informações do valor a mais');
+    }
+}
+// Segunda maquininha: o bloco só aparece se alguma outra for mais longe que a atual; refaz o HTML só quando algo mudou
+let _mixSig = '';
+function ctwMixRender() {
+    const box = document.getElementById('ctwMixBox'), sel = document.getElementById('machine3');
+    if (!box || !sel) return;
+    const machine = sel.value, lim = ctwMaxParcelas(machine);
+    const cand = [...sel.options].filter(o => !o.hidden && o.value !== machine && rates[o.value] && ctwMaxParcelas(o.value) > lim);
+    box.hidden = !ctwDevOn() || !cand.length;
+    if (box.hidden) return;
+    const cfg = ctwMixCfg();
+    if (cfg.on && !cand.some(o => o.value === cfg.machine)) { cfg.machine = cand[0].value; ctwMixSalvar(cfg); }
+    const sig = [machine, cfg.on, cfg.machine, cand.map(o => o.value).join()].join('|');
+    if (sig === _mixSig) return;
+    _mixSig = sig;
+    document.getElementById('ctwMixBtn').innerHTML = cfg.on ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg> Tirar a segunda maquininha' : '<i class="bi bi-plus-lg"></i> Completar com outra maquininha';
+    document.getElementById('ctwMixCard').hidden = !cfg.on;
+    document.getElementById('ctwMixSel').innerHTML = cand.map(o => `<option value="${escapeHtml(o.value)}"${o.value === cfg.machine ? ' selected' : ''}>${escapeHtml(o.textContent)}</option>`).join('');
+    document.getElementById('ctwMixHint').textContent = cfg.on
+        ? `Entra de ${lim + 1}x a ${ctwMaxParcelas(cfg.machine)}x. Se o total cair, o sistema sobe o valor embutido (mínimo de ${ctwBRL(CTW_EMENDA_MIN)} de diferença).` : '';
+}
+// Faixas de valor a mais (dev): linhas "A partir de Nx → R$"; o que está incompleto fica de fora da conta e a tela avisa
+function ctwFxRender() {
+    const lista = document.getElementById('ctwFxLista'); if (!lista) return;
+    const l = ctwFaixasRaw();
+    lista.innerHTML = l.map((f, i) => `<div class="ctw-fx-r"><label>A partir de<input type="number" inputmode="numeric" min="2" max="99" step="1" value="${escapeHtml(f.de)}" data-fx-de="${i}" aria-label="Parcela inicial da faixa ${i + 1}"><span>x</span></label><label>R$<input type="number" inputmode="decimal" min="0" step="0.01" value="${escapeHtml(f.v)}" data-fx-v="${i}" aria-label="Valor a mais da faixa ${i + 1}"></label><button type="button" data-fx-del="${i}" aria-label="Remover faixa ${i + 1}"><i class="bi bi-x-lg"></i></button></div>`).join('');
+    document.getElementById('ctwFxAdd').disabled = l.length >= CTW_FX_MAX;
+    ctwFxAviso();
+}
+function ctwFxAviso() {
+    const el = document.getElementById('ctwFxAviso'); if (!el) return;
+    const fora = ctwFaixasAnalisa().filter(f => !f.bom);
+    el.textContent = fora.length ? `Faixa ${fora.map(f => f.i + 1).join(', ')} ainda não vale: informe a parcela (de 2 a 99, sem repetir) e o valor.` : '';
 }
 // ── Por aparelho: texto de WhatsApp (um só lugar: clique simples, "Selecionar Vários" e "Separados") ──
 let ctwApModo = 'juntos';   // só no modo dev, com 2+ produtos: 'juntos' (soma do carrinho) ou 'sep' (cada produto como se fosse vendido sozinho)
@@ -1867,23 +2014,30 @@ function ctwTextoEtiqueta() {
     return p && p.tag && p.tag !== 'Nenhuma' && tagTexts[p.tag] ? `\n\n${tagTexts[p.tag]}` : '';
 }
 // "Separados": um item por produto (iguais viram um só, "cada"). Cada um leva o extra inteiro; a entrada não entra
-function ctwSepProdutos() {
+function ctwSepProdutos(machine, brand) {
     const extra = parseFloat(document.getElementById('valorExtraAparelho').value) || 0, avExtra = ctwAvistaCfg().extra, g = new Map();
     carrinhoDeAparelhos.forEach(p => {
         const k = p.nome + '|' + (parseFloat(p.valor) || 0);   // mesmo nome com valor ajustado diferente nao se funde
         if (!g.has(k)) g.set(k, { nome: p.nome, qtd: 0, valor: parseFloat(p.valor) || 0 });
         g.get(k).qtd++;
     });
-    return [...g.values()].map(p => ({ ...p, base: p.valor + extra, avista: p.valor + avExtra, rotulo: p.qtd > 1 ? `${p.qtd}x ${p.nome} (cada)` : p.nome }));
+    // Cada produto como se fosse vendido sozinho: o débito leva o "Valor adicional" e o crédito, o extra da faixa de cada parcela
+    return [...g.values()].map(p => ({
+        ...p, avista: p.valor + avExtra, rotulo: p.qtd > 1 ? `${p.qtd}x ${p.nome} (cada)` : p.nome,
+        deb: ctwOpcao(p.valor + extra, 'Débito', machine, brand),
+        serie: new Map(ctwSerieCredito(machine, brand, n => p.valor + ctwExtraPara(n, extra)).map(r => [r.n, r]))
+    }));
 }
+const ctwOpcaoProd = (p, par) => par === 'Débito' ? p.deb : p.serie.get(parseInt(par, 10));
 function ctwHtmlSeparados(entrada) {
-    const machine = document.getElementById('machine3').value, brand = document.getElementById('brand3').value, prods = ctwSepProdutos();
+    const machine = document.getElementById('machine3').value, brand = document.getElementById('brand3').value, prods = ctwSepProdutos(machine, brand);
+    const mixIni = ctwMixMaquina(machine) ? ctwMaxParcelas(machine) + 1 : 0;   // primeira parcela da segunda maquininha
     const linha = (par, rot) => {
-        const ops = prods.map(p => ctwOpcao(p.base, par, machine, brand));
-        return ops.some(o => !o) ? '' : `<tr class="copyable-row${par === 'Débito' ? ' debit-row' : ''}" data-installments="${par}"><td>${rot}</td>${ops.map(o => `<td>${ctwBRL(o.parcela)}</td>`).join('')}</tr>`;
+        const ops = prods.map(p => ctwOpcaoProd(p, par));
+        return ops.some(o => !o) ? '' : `<tr class="copyable-row${par === 'Débito' ? ' debit-row' : ''}${parseInt(par, 10) === mixIni ? ' ctw-mix-ini' : ''}" data-installments="${par}"><td>${rot}</td>${ops.map(o => `<td${o.aj > 0.004 ? ` data-aj="${ctwBRL(o.aj)}"` : ''}>${ctwBRL(o.parcela)}</td>`).join('')}</tr>`;
     };
     let rows = `<tr class="avista-row"><td>À vista</td>${prods.map(p => `<td>${ctwBRL(p.avista)}</td>`).join('')}</tr>` + linha('Débito', 'Débito');
-    for (let i = 1; i <= ctwMaxParcelas(machine); i++) rows += linha(String(i), i + 'x');
+    for (let i = 1; i <= ctwMaxParcelasMix(machine); i++) rows += linha(String(i), i + 'x');
     const aviso = entrada > 0 ? '<div class="alert alert-info w-100 small" style="max-width: 400px;">A entrada não entra na conta separada: cada produto é calculado sozinho.</div>' : '';
     return `${aviso}${ctwCabecalhoTabela()}`
         + `<div class="table-responsive"><table class="table results-table ctw-sep"><thead><tr><th>Parcelas</th>${prods.map(p => `<th>${escapeHtml(p.rotulo)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -1949,9 +2103,9 @@ async function ctwCopiarLinhas(rows, classico) {
     const rot = par => par === 'Débito' ? par : par + 'x';
     let texto, titulo;
     if (ctwModoSep()) {
-        const prods = ctwSepProdutos();
+        const prods = ctwSepProdutos(machine, brand);
         const blocos = prods.map(p => {
-            const ops = pares.map(par => ctwOpcao(p.base, par, machine, brand));
+            const ops = pares.map(par => ctwOpcaoProd(p, par));
             return ops.some(o => !o) ? null : ctwTextoAparelho(pares.map((par, i) => ctwOpcaoTexto(par, ops[i].parcela, ops[i].total)), p.rotulo, 0, '', classico);
         });
         if (blocos.some(b => !b)) { showCustomModal({ message: 'Erro ao copiar.' }); return; }
@@ -1993,6 +2147,8 @@ function calculateAparelho() {
     const extraValue = parseFloat(document.getElementById('valorExtraAparelho').value) || 0;
     ctwAtualizaFab();   // a tabela vai ser refeita: as linhas marcadas somem junto
     ctwXrRender(extraValue);   // atalhos de "valor a mais" (dev)
+    ctwCliAplicar();   // modo cliente (dev)
+    ctwMixRender();    // segunda maquininha (dev)
 
     if (carrinhoDeAparelhos.length === 0) {
         resultDiv.innerHTML = '<div class="alert alert-warning d-flex align-items-center mt-3 w-100" style="max-width: 400px; margin: 1rem auto;"><i class="bi bi-exclamation-triangle-fill me-3"></i>Adicione um aparelho para calcular.</div>';
@@ -2034,8 +2190,6 @@ function calculateAparelho() {
 
     const machine = document.getElementById("machine3").value;
     const brand = document.getElementById("brand3").value;
-    const maxInstallments = ctwMaxParcelas(machine);
-
     let tableRows = "";
     // À vista (Pix/dinheiro): não é "copyable-row" de propósito, pois fica fora da seleção múltipla
     const totalAvista = ctwAvistaLinhas().reduce((t, l) => t + l.valor, 0);
@@ -2046,13 +2200,11 @@ function calculateAparelho() {
         tableRows += `<tr class="debit-row copyable-row" data-installments="Débito" data-parcela="${valorBrutoDebito.toFixed(2)}" data-total="${valorBrutoDebito.toFixed(2)}"><td>Débito</td><td>-</td><td>${valorBrutoDebito.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td></tr>`;
     }
 
-    for (let i = 1; i <= maxInstallments; i++) {
-        const credito = ctwParcelaCredito(valorBaseParaCalculo, i, machine, brand);
-        if (credito) {
-            const valorParcela = credito.parcela, valorTotalFinal = credito.total;
-            tableRows += `<tr class="copyable-row" data-installments="${i}" data-parcela="${valorParcela.toFixed(2)}" data-total="${valorTotalFinal.toFixed(2)}"><td>${i}x</td><td>${valorParcela.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td><td>${valorTotalFinal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td></tr>`;
-        }
-    }
+    // Crédito: o valor a parcelar leva o extra da faixa de cada parcela; o "ajustado +R$" e a linha tracejada da troca de maquininha
+    // saem por CSS (data-aj / ctw-mix-ini), fora do texto das células, para nunca irem na imagem exportada nem no texto copiado
+    ctwSerieCredito(machine, brand, n => valorTotalProdutos + ctwExtraPara(n, extraValue) - entradaValue).forEach(r => {
+        tableRows += `<tr class="copyable-row${r.ini ? ' ctw-mix-ini' : ''}" data-installments="${r.n}" data-parcela="${r.parcela.toFixed(2)}" data-total="${r.total.toFixed(2)}"><td>${r.n}x</td><td>${r.parcela.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td><td${r.aj > 0.004 ? ` data-aj="${ctwBRL(r.aj)}"` : ''}>${r.total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td></tr>`;
+    });
 
         // ... (parte anterior do calculateAparelho continua igual) ...
 
@@ -3133,8 +3285,6 @@ function applyAparelhoFavorite(name) {
     handleProductSelectionForAparelho(product);
     document.getElementById('entradaAparelho').value = favData.entryValue || '';
     document.getElementById('valorExtraAparelho').value = favData.additionalValue || '';
-    document.getElementById('aparelhoQuantity').value = favData.quantity || 1;
-    aparelhoQuantity = favData.quantity || 1;
     const toggleBtn = document.getElementById('toggleValorExtraBtn');
     const extraContainer = document.getElementById('valorExtraContainer');
     if (favData.additionalValue > 0) {
@@ -5821,9 +5971,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (modo === 'calculo') {
             // Ajuste só deste cálculo: não toca no banco nem na lista de produtos (o item do carrinho é uma cópia)
-            const original = itemCarrinho.valorOriginal !== undefined ? itemCarrinho.valorOriginal : itemCarrinho.valor;
-            itemCarrinho.valor = cleanValue;
-            if (Math.abs(cleanValue - original) < 0.005) delete itemCarrinho.valorOriginal; else itemCarrinho.valorOriginal = original;
+            // (dev: vale para todas as unidades do mesmo card)
+            ctwGrupoIdx(index).forEach(i => {
+                const it = carrinhoDeAparelhos[i];
+                const original = it.valorOriginal !== undefined ? it.valorOriginal : it.valor;
+                it.valor = cleanValue;
+                if (Math.abs(cleanValue - original) < 0.005) delete it.valorOriginal; else it.valorOriginal = original;
+            });
             renderCarrinho(); calculateAparelho(); closePriceModal();
             return;
         }
@@ -5852,6 +6006,10 @@ document.addEventListener('DOMContentLoaded', () => {
     
     if (carrinhoContainer) {
         carrinhoContainer?.addEventListener('click', (e) => {
+
+            // Quantidade (dev): [−] tira uma unidade, [+] repete o aparelho
+            const qtdBtn = e.target.closest('[data-qtd]');
+            if (qtdBtn) { e.preventDefault(); ctwMudarQtd(parseInt(qtdBtn.dataset.index, 10), parseInt(qtdBtn.dataset.qtd, 10)); return; }
 
             // --- CÓDIGO NOVO: CLIQUE DA ENGRENAGEM ---
             const gearBtn = e.target.closest('.btn-settings-toggle');
@@ -5883,8 +6041,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const resetBtn = e.target.closest('.adj-reset-btn');
             if (resetBtn) {
                 e.preventDefault();
-                const item = carrinhoDeAparelhos[resetBtn.dataset.index];
-                if (item && item.valorOriginal !== undefined) { item.valor = item.valorOriginal; delete item.valorOriginal; renderCarrinho(); calculateAparelho(); }
+                const grupo = ctwGrupoIdx(resetBtn.dataset.index);   // dev: todas as unidades do card
+                if (grupo.length && carrinhoDeAparelhos[grupo[0]].valorOriginal !== undefined) {
+                    grupo.forEach(i => { const it = carrinhoDeAparelhos[i]; it.valor = it.valorOriginal; delete it.valorOriginal; });
+                    renderCarrinho(); calculateAparelho();
+                }
                 return;
             }
 
@@ -5972,6 +6133,7 @@ document.addEventListener('DOMContentLoaded', () => {
             await updateProductInDB(productId, { nome: newName });
             // Atualiza carrinho
             if (carrinhoDeAparelhos[index]) carrinhoDeAparelhos[index].nome = newName;
+            carrinhoDeAparelhos.forEach(it => { if (it.id === productId) it.nome = newName; });   // unidades do mesmo produto continuam juntas
             // Atualiza lista em memória
             const p = products.find(p => p.id === productId);
             if (p) p.nome = newName;
@@ -6197,6 +6359,61 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.classList.toggle('is-active');
         container.classList.toggle('is-active');
     });
+
+    // Faixas de valor a mais (dev): cada linha vale "a partir da parcela N, o extra é R$ X"
+    ctwFxRender();
+    const fxBox = document.getElementById('ctwFxBox');
+    fxBox?.addEventListener('input', (e) => {
+        const t = e.target, l = ctwFaixasRaw();
+        const i = t.dataset.fxDe !== undefined ? parseInt(t.dataset.fxDe, 10) : parseInt(t.dataset.fxV, 10);
+        if (!l[i]) return;
+        if (t.dataset.fxDe !== undefined) l[i].de = t.value; else l[i].v = t.value;
+        ctwFaixasSalvar(l); ctwFxAviso(); calculateAparelho();   // sem refazer as linhas: o campo não perde o foco
+    });
+    fxBox?.addEventListener('click', (e) => {
+        const l = ctwFaixasRaw();
+        if (e.target.closest('#ctwFxAdd')) {
+            if (l.length >= CTW_FX_MAX) return;
+            const ult = Math.max(0, ...ctwFaixasAnalisa().map(f => f.de || 0));
+            l.push({ de: String(Math.min(99, ult ? ult + 6 : 6)), v: '' });
+        } else {
+            const del = e.target.closest('[data-fx-del]'); if (!del) return;
+            l.splice(parseInt(del.dataset.fxDel, 10), 1);
+        }
+        ctwFaixasSalvar(l); ctwFxRender(); calculateAparelho();
+    });
+
+    // Segunda maquininha (dev)
+    document.getElementById('ctwMixBtn')?.addEventListener('click', () => {
+        const cfg = ctwMixCfg(); cfg.on = !cfg.on; ctwMixSalvar(cfg); _mixSig = ''; calculateAparelho();
+    });
+    document.getElementById('ctwMixSel')?.addEventListener('change', (e) => {
+        const cfg = ctwMixCfg(); cfg.machine = e.target.value; ctwMixSalvar(cfg); _mixSig = ''; calculateAparelho();
+    });
+
+    // Modo cliente (dev): olho no topo. Segurar 3 s desliga; o Android acha que segurar é "copiar texto", então bloqueamos seleção e menu
+    const cliBtn = document.getElementById('ctwCliBtn');
+    if (cliBtn) {
+        let timer = null, segurou = false;
+        const parar = () => { clearTimeout(timer); timer = null; };
+        cliBtn.addEventListener('pointerdown', () => {
+            segurou = false; parar();
+            if (!ctwCliOn()) return;   // desligado: o toque é tratado no "click"
+            timer = setTimeout(() => {
+                timer = null; segurou = true;
+                safeStorage.setItem(CTW_CLI_KEY, '0'); ctwCliAplicar();
+                try { if (navigator.vibrate) navigator.vibrate(40); } catch (err) { /* sem vibração: tudo bem */ }
+            }, 3000);
+        });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => cliBtn.addEventListener(ev, parar));
+        ['contextmenu', 'selectstart', 'dragstart'].forEach(ev => cliBtn.addEventListener(ev, e => e.preventDefault()));
+        cliBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            if (segurou) { segurou = false; return; }   // o clique que sobra de segurar 3 s
+            if (!ctwDevOn() || ctwCliOn()) return;      // oculto: toque curto não faz nada
+            safeStorage.setItem(CTW_CLI_KEY, '1'); ctwCliAplicar();
+        });
+    }
 
     document.getElementById('machine3')?.addEventListener('change', (event) => {
     updateCalcularPorAparelhoUI(); 

@@ -1,7 +1,7 @@
 // sw.js — Central Workcell
 // Arquivo deve ficar na raiz do repositório (mesma pasta do index.html)
 
-const CACHE = 'ctw-395'; // Garantia detalhada (dev): pendentes = garantias sem pagamento detalhado (inclui as da Garantia comum), com Detalhar/Corrigir no card
+const CACHE = 'ctw-396'; // Taxas > Por aparelho (dev): quantidade no card, valor a mais por faixa de parcelas, mesclar maquininhas com emenda corrigida, modo cliente (olho; segurar 3 s para mostrar)
 
 // Arquivos do próprio app: baixados na instalação para o app abrir offline.
 const ARQUIVOS_DO_APP = [

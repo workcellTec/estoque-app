@@ -480,7 +480,7 @@ h2, h3, h4, h5 { font-weight: 600; text-align: center; color: var(--text-color);
 .btn-toggle-extra i { transition: transform 0.3s ease; }
 .btn-toggle-extra.is-active i { transform: rotate(180deg); }
 .extra-value-container { max-height: 0; overflow: hidden; transition: max-height 0.35s ease-in-out, margin-top 0.35s ease-in-out; margin-top: 0; }
-.extra-value-container.is-active { max-height: 150px; margin-top: 1rem; }
+.extra-value-container.is-active { max-height: 560px; margin-top: 1rem; }
 
 .favoritos { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 15px; }
 .favorito { display: flex; align-items: center; background-color: var(--input-bg); border-radius: 20px; border: 1px solid var(--input-border); overflow: hidden; transition: all 0.2s ease; }
@@ -4347,3 +4347,39 @@ html.ctw-at-ia-off [data-dev-atalho="ia"], html.ctw-at-precos-off [data-dev-atal
 .ctw-sep th, .ctw-sep td { font-size: .85rem; }
 .ctw-sep th { white-space: normal; word-break: break-word; }
 .ctw-sep th:first-child { white-space: nowrap; word-break: normal; }
+
+/* ── Por aparelho (dev): quantidade, faixas de valor a mais, segunda maquininha e modo cliente ── */
+.ctw-qtd-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.ctw-qtd-row > span { font-size: .82rem; color: var(--text-secondary); }
+.ctw-qtd { display: flex; align-items: center; background: var(--card-bg); border-radius: 14px; }
+.ctw-qtd button { width: 44px; height: 44px; border: 0; background: none; color: var(--text-color); font-size: 1rem; padding: 0; -webkit-tap-highlight-color: transparent; }
+.ctw-qtd button[data-qtd="1"] { color: var(--primary-color); }
+.ctw-qtd button:disabled { opacity: .35; }
+.ctw-qtd-n { min-width: 26px; text-align: center; font-weight: 600; font-size: 1.05rem; }
+.ctw-fx { margin: 6px 0 12px; }
+.ctw-fx-t { font-size: .82rem; color: var(--text-secondary); margin-bottom: 8px; }
+.ctw-fx-r { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.ctw-fx-r label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font-size: .8rem; color: var(--text-secondary); white-space: nowrap; }
+.ctw-fx-r label:first-child { flex: none; }
+.ctw-fx-r label:first-child input { width: 68px; text-align: center; padding: 0 4px; }
+.ctw-fx-r input { width: 100%; min-width: 0; min-height: 44px; border-radius: 12px; border: 1px solid var(--input-border); background: var(--input-bg); color: var(--text-color); padding: 0 10px; font-size: .95rem; }
+.ctw-fx-r button { width: 44px; height: 44px; flex: none; border: 0; background: none; color: var(--status-bad); }
+.ctw-fx-add { min-height: 44px; border: 0; background: none; color: var(--primary-color); font-size: .85rem; font-weight: 500; padding: 0; }
+.ctw-fx-add:disabled { opacity: .4; }
+.ctw-fx-h { font-size: .74rem; color: var(--text-secondary); line-height: 1.4; }
+#ctwFxAviso:not(:empty) { color: var(--status-warn); margin-bottom: 4px; }
+.ctw-mix { margin: -6px 0 14px; width: 100%; max-width: 400px; }
+.ctw-mix-t { min-height: 44px; border: 0; background: none; color: var(--primary-color); font-size: .85rem; font-weight: 500; padding: 0; display: flex; align-items: center; gap: 8px; }
+.ctw-mix-c { background: var(--secondary-color); border-radius: 16px; padding: 12px; }
+.ctw-mix-h { font-size: .76rem; color: var(--text-secondary); line-height: 1.45; margin-top: 8px; }
+/* Pistas na tabela (só CSS: não entram no texto da célula, então não vão na imagem exportada nem no texto copiado) */
+html:not(.ctw-cli) .results-table td[data-aj]::after { content: "ajustado +" attr(data-aj); display: block; font-size: .62rem; font-weight: 500; color: var(--status-warn); }
+html:not(.ctw-cli) .results-table tr.ctw-mix-ini td { border-top: 1px dashed var(--chapa-warn-bd); }
+/* Olho do topo: 1 toque oculta; para mostrar, segurar 3 s (sem seleção de texto nem menu do Android) */
+#ctwCliBtn { opacity: .7; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+#ctwCliBtn * { pointer-events: none; }
+html:not(.ctw-cli) #ctwCliBtn .ic-fechado, html.ctw-cli #ctwCliBtn .ic-aberto { display: none; }
+/* Modo cliente: some tudo que denuncia o valor a mais; o valor continua entrando na conta */
+html.ctw-cli .product-adj-badge, html.ctw-cli .btn-settings-toggle, html.ctw-cli .product-adjust-panel, html.ctw-cli .product-admin-panel,
+html.ctw-cli #carrinhoAparelhosContainer .border-top, html.ctw-cli .extra-value-toggle, html.ctw-cli #valorExtraContainer,
+html.ctw-cli #extraRapido, html.ctw-cli #ctwMixBox { display: none !important; }
