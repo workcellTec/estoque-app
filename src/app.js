@@ -1336,7 +1336,7 @@ function openCalculatorSection(sectionId) {
         const inputExtra = document.getElementById('valorExtraAparelho');
         if(inputEntrada) inputEntrada.value = '';
         if(inputExtra) inputExtra.value = '';
-        _semExtra = false;
+        _semExtra = false; _manual = false;
         if (ctwDevOn()) { try { ctwRegraAplicar(parseInt(safeStorage.getItem(CTW_RGSEL_KEY), 10) || 0, true); } catch (err) { /* sem regra ainda */ } }   // todo cálculo novo começa na última regra escolhida
 
         // Busca vinda do Início (campo do card ou atalho de aparelho recente)
@@ -1949,7 +1949,7 @@ function ctwFaixasAnalisa() {
 const ctwFaixas = () => ctwFaixasAnalisa().filter(f => f.bom).sort((a, b) => a.de - b.de);
 // Valor a mais na parcela n: o "Valor adicional" (1x e débito) até a primeira faixa; depois, o valor da última faixa que já começou
 // "Sem valor a mais": desliga o extra em TODAS as parcelas (1x a 21x) sem apagar o que está salvo (valor de 1x, faixas e pílulas)
-let _semExtra = false;
+let _semExtra = false, _manual = false, _xrAberto = false;   // _manual: valor digitado à mão (1x até o fim) no lugar de uma regra
 const ctwSemExtra = () => _semExtra && ctwDevOn();
 function ctwExtraPara(n, base) {
     if (ctwSemExtra()) return 0;
@@ -2172,7 +2172,7 @@ function ctwRegraAplicar(i, semCalculo) {
     safeStorage.setItem(CTW_RGSEL_KEY, String(i));
     document.getElementById('valorExtraAparelho').value = r.base > 0 ? String(r.base) : '';
     ctwFaixasSalvar(r.faixas.map(f => ({ de: String(f.de), v: String(f.v) })));
-    _semExtra = false; ctwFxRender(); if (!semCalculo) calculateAparelho();
+    _semExtra = false; _manual = false; ctwFxRender(); if (!semCalculo) calculateAparelho();
 }
 // Grava na regra escolhida o que está nos campos agora (valor de 1x + faixas) e, se vier, o novo nome
 function ctwRegraSync(i, nome) {
@@ -2191,25 +2191,39 @@ function ctwRegraExcluir(i) {
 }
 // Entrada (R$): aceita "1000", "1000,50", "1.000,50" e "1000.50"
 const ctwFmtEntrada = v => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-function ctwEntradaVal() {
-    let t = String(document.getElementById('entradaAparelho')?.value || '').replace(/[^\d.,]/g, '');
+function ctwNumBR(txt) {
+    let t = String(txt || '').replace(/[^\d.,]/g, '');
     if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
     else if (!/^\d+\.\d{1,2}$/.test(t)) t = t.replace(/\./g, '');
     const n = parseFloat(t);
     return Number.isFinite(n) && n > 0 ? n : 0;
 }
+const ctwEntradaVal = () => ctwNumBR(document.getElementById('entradaAparelho')?.value);
 const ctwBRL0 = v => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
 // As faixas da tela: a primeira é o "Valor adicional" (de 1x até a parcela anterior à primeira faixa); depois, uma por faixa válida
-function ctwXrRender(extra) {
+function ctwXrRender() {
     const xr = document.getElementById('extraRapido'); if (!xr) return;
     const ativo = carrinhoDeAparelhos.length > 0 && !!(window.ctwEhDev && window.ctwEhDev());
     xr.hidden = !ativo;
     if (xr.hidden) return;
-    const sem = _semExtra, regras = ctwRegras(), ativa = sem ? -1 : ctwRegraAtiva();
-    xr.classList.toggle('sem', sem);
-    xr.innerHTML = `<div class="ctw-vm-top"><span class="ctw-vm-t">Valor a mais</span><button type="button" class="ctw-vm-sem${sem ? ' on' : ''}" data-xr-act="sem" aria-pressed="${sem}">Sem valor a mais</button></div>`
-        + `<div class="ctw-vm-rg">${regras.map((r, i) => `<div class="ctw-rg${i === ativa ? ' on' : ''}"><button type="button" class="ctw-rg-b" data-xr-rg="${i}" aria-pressed="${i === ativa}"><b>${escapeHtml(r.nome)}</b><small>${escapeHtml(ctwRegraRot(r))}</small></button>${i === ativa ? '<button type="button" class="ctw-rg-e" data-xr-act="cfg" aria-label="Editar regra"><i class="bi bi-pencil"></i></button>' : ''}</div>`).join('')}`
-        + (regras.length < CTW_RG_MAX ? '<button type="button" class="ctw-rg-n" data-xr-act="nova"><i class="bi bi-plus-lg"></i> Nova regra</button>' : '') + '</div>';
+    if (!xr.querySelector('.ctw-vm-h')) {   // casca criada uma vez só, para o campo digitado não perder o foco a cada cálculo
+        xr.innerHTML = '<button type="button" class="ctw-vm-h" data-xr-act="abrir" aria-expanded="false"><span class="ctw-vm-t">Valor a mais</span><span class="ctw-vm-r" id="xrResumo"></span><i class="bi bi-chevron-down"></i></button>'
+            + '<div class="ctw-vm-b" id="xrCorpo" hidden><div class="ctw-vm-rg" id="xrRegras"></div>'
+            + '<div class="ctw-vm-dg"><input class="form-control" id="xrManual" type="text" inputmode="decimal" autocomplete="off" placeholder="Digitar valor a mais (R$)" aria-label="Valor a mais digitado, de 1x até o fim"/>'
+            + '<button type="button" class="ctw-vm-sem" id="xrSem" data-xr-act="sem" aria-pressed="false">Sem valor</button></div>'
+            + '<div class="ctw-vm-dica">Digitar um valor vale de 1x até a última parcela e desliga a regra.</div></div>';
+    }
+    const sem = _semExtra, regras = ctwRegras(), ativa = (sem || _manual) ? -1 : ctwRegraAtiva();
+    const man = document.getElementById('xrManual'), manV = ctwNumBR(man.value);
+    xr.classList.toggle('sem', sem || _manual);
+    xr.querySelector('.ctw-vm-h').setAttribute('aria-expanded', String(_xrAberto));
+    xr.classList.toggle('aberto', _xrAberto);
+    document.getElementById('xrCorpo').hidden = !_xrAberto;
+    document.getElementById('xrResumo').textContent = sem ? 'Sem valor' : _manual ? ctwBRL0(parseFloat(document.getElementById('valorExtraAparelho').value) || 0) + ' em tudo' : ativa >= 0 ? regras[ativa].nome : 'Fora das regras';
+    const bSem = document.getElementById('xrSem'); bSem.classList.toggle('on', sem); bSem.setAttribute('aria-pressed', String(sem));
+    if (document.activeElement !== man && !_manual) man.value = '';
+    document.getElementById('xrRegras').innerHTML = regras.map((r, i) => `<div class="ctw-rg${i === ativa ? ' on' : ''}"><button type="button" class="ctw-rg-b" data-xr-rg="${i}" aria-pressed="${i === ativa}"><b>${escapeHtml(r.nome)}</b><small>${escapeHtml(ctwRegraRot(r))}</small></button>${i === ativa ? '<button type="button" class="ctw-rg-e" data-xr-act="cfg" aria-label="Editar regra"><i class="bi bi-pencil"></i></button>' : ''}</div>`).join('')
+        + (regras.length < CTW_RG_MAX ? '<button type="button" class="ctw-rg-n" data-xr-act="nova"><i class="bi bi-plus-lg"></i> Nova regra</button>' : '');
 }
 function ctwXrAbrirRegra() {
     const i = ctwRegraAtiva(); if (i < 0) return;
@@ -6608,11 +6622,21 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('extraRapido')?.addEventListener('click', (e) => {
         const campo = document.getElementById('valorExtraAparelho');
         const act = e.target.closest('[data-xr-act]');
-        if (act && act.dataset.xrAct === 'sem') { _semExtra = !_semExtra; ctwXrRender(); calculateAparelho(); return; }
+        if (act && act.dataset.xrAct === 'abrir') { _xrAberto = !_xrAberto; ctwXrRender(); return; }
+        if (act && act.dataset.xrAct === 'sem') { _semExtra = !_semExtra; _manual = false; document.getElementById('xrManual').value = ''; ctwXrRender(); calculateAparelho(); return; }
         const rg = e.target.closest('[data-xr-rg]');
         if (rg) { ctwRegraAplicar(parseInt(rg.dataset.xrRg, 10)); return; }
         if (act && act.dataset.xrAct === 'nova') { const i = ctwRegraNova(); if (i >= 0) { ctwRegraAplicar(i); ctwXrAbrirRegra(); } return; }
         if (act && act.dataset.xrAct === 'cfg') ctwXrAbrirRegra();
+    });
+    // Valor a mais digitado à mão: vale de 1x até o fim e desliga a regra; apagar o campo volta para a regra escolhida
+    document.getElementById('extraRapido')?.addEventListener('input', (e) => {
+        if (e.target.id !== 'xrManual') return;
+        const raw = e.target.value.trim(), v = ctwNumBR(raw);
+        if (!raw) { ctwRegraAplicar(parseInt(safeStorage.getItem(CTW_RGSEL_KEY), 10) || 0); return; }
+        _manual = true; _semExtra = false;
+        document.getElementById('valorExtraAparelho').value = v > 0 ? String(v) : '';
+        ctwFaixasSalvar([]); ctwFxRender(); calculateAparelho();
     });
     // Valor de 1x e débito digitado no modal de configuração
     document.getElementById('xrBaseInput')?.addEventListener('input', (e) => {

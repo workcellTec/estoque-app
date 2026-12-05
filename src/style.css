@@ -4394,9 +4394,17 @@ html.ctw-dev #carrinhoAparelhosContainer { margin-bottom: .6rem !important; }
 .ctw-sys-r span i { margin-right: 10px; color: var(--text-secondary); }
 .ctw-sys-r > i { color: var(--text-secondary); font-size: .85rem; }
 /* Valor a mais: faixas e pílulas (só o dev vê; tracejado âmbar = só seu) */
-html.ctw-dev .ctw-xr { max-width: 400px; width: 100%; gap: 10px; padding: 12px; border: 1px dashed var(--chapa-warn-bd); border-radius: 22px; background: var(--card-bg); margin: 0 auto 10px; box-sizing: border-box; }
-.ctw-vm-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+html.ctw-dev .ctw-xr { max-width: 400px; width: 100%; gap: 6px; padding: 4px 14px 4px; border: 1px dashed var(--chapa-warn-bd); border-radius: 22px; background: var(--card-bg); margin: 0 auto 10px; box-sizing: border-box; }
+.ctw-vm-h { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text-color); text-align: left; -webkit-tap-highlight-color: transparent; }
 .ctw-vm-t { font-size: .9rem; font-weight: 600; }
+.ctw-vm-r { flex: 1; min-width: 0; text-align: right; font-size: .82rem; color: var(--status-warn); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctw-vm-h i { color: var(--text-secondary); transition: transform .2s; }
+.ctw-xr.aberto .ctw-vm-h i { transform: rotate(180deg); }
+.ctw-vm-b { display: flex; flex-direction: column; gap: 10px; }
+.ctw-vm-b[hidden] { display: none; }
+.ctw-vm-dg { display: flex; gap: 8px; align-items: center; }
+.ctw-vm-dg .form-control { flex: 1; min-width: 0; }
+.ctw-vm-dica { font-size: .72rem; color: var(--text-secondary); }
 #xrCfgModalOverlay .custom-modal-content { max-height: 88vh; overflow-y: auto; }
 /* Maquininhas: a gaveta */
 .ctw-maq { width: 100%; max-width: 400px; margin: 0 auto 10px; border: 1px dashed var(--chapa-warn-bd); border-radius: 22px; background: var(--card-bg); overflow: hidden; }
@@ -4454,4 +4462,5 @@ html.ctw-dev .ctw-tb-dev { flex-direction: row; align-items: center; justify-con
 .ctw-rg-e { width: 48px; border: 0; background: none; color: var(--primary-color); font-size: 1rem; }
 .ctw-rg-n { min-height: 40px; border-radius: 16px; border: 1px dashed var(--input-border); background: none; color: var(--primary-color); font-size: .85rem; font-weight: 600; }
 #extraRapido.sem .ctw-rg { opacity: .45; }
+html.ctw-dev .ctw-xr.aberto { padding-bottom: 14px; }
 .ctw-rg-del { color: var(--status-danger, #f26d6d); margin-top: 14px; }
