@@ -1825,7 +1825,7 @@ function ctwCardDev(product, index, qtd) {
         <div class="product-action-card ctw-card" data-index="${index}">
             <div class="product-action-header">
                 <h5 ${ctwSemPid(product.id)} class="mb-1 text-start${ctwSemCls(product.id)}"${ctwSemCls(product.id) ? ' title="Sem estoque no último PDF"' : ''}>${escapeHtml(product.nome)}</h5>
-                <button class="btn-remove-card" onclick="removerDoCarrinho(${index})" title="Remover item"><i class="bi bi-x-lg"></i></button>
+                <button class="btn-remove-card" onclick="removerDoCarrinho(${index})" title="Remover item" aria-label="Remover item"><i class="bi bi-x-lg"></i></button>
             </div>
             <div class="ctw-cores">${cores}<button type="button" class="ctw-gear" data-index="${index}" data-id="${id}" aria-label="Editar nome, valor e cores no sistema"><i class="bi bi-gear"></i></button></div>
             <div class="ctw-qtd-row">
@@ -2209,8 +2209,7 @@ function ctwXrRender() {
     if (!xr.querySelector('.ctw-vm-h')) {   // casca criada uma vez só, para o campo digitado não perder o foco a cada cálculo
         xr.innerHTML = '<button type="button" class="ctw-vm-h" data-xr-act="abrir" aria-expanded="false"><span class="ctw-vm-t">Valor a mais</span><span class="ctw-vm-r" id="xrResumo"></span><i class="bi bi-chevron-down"></i></button>'
             + '<div class="ctw-vm-b" id="xrCorpo" hidden><div class="ctw-vm-rg" id="xrRegras"></div>'
-            + '<div class="ctw-vm-dg"><input class="form-control" id="xrManual" type="text" inputmode="decimal" autocomplete="off" placeholder="Digitar valor a mais (R$)" aria-label="Valor a mais digitado, de 1x até o fim"/>'
-            + '<button type="button" class="ctw-vm-sem" id="xrSem" data-xr-act="sem" aria-pressed="false">Sem valor</button></div>'
+            + '<input class="form-control ctw-vm-in" id="xrManual" type="text" inputmode="decimal" autocomplete="off" placeholder="Digitar valor a mais (R$)" aria-label="Valor a mais digitado, de 1x até o fim"/>'
             + '<div class="ctw-vm-dica">Digitar um valor vale de 1x até a última parcela e desliga a regra.</div></div>';
     }
     const sem = _semExtra, regras = ctwRegras(), ativa = (sem || _manual) ? -1 : ctwRegraAtiva();
@@ -2220,9 +2219,9 @@ function ctwXrRender() {
     xr.classList.toggle('aberto', _xrAberto);
     document.getElementById('xrCorpo').hidden = !_xrAberto;
     document.getElementById('xrResumo').textContent = sem ? 'Sem valor' : _manual ? ctwBRL0(parseFloat(document.getElementById('valorExtraAparelho').value) || 0) + ' em tudo' : ativa >= 0 ? regras[ativa].nome : 'Fora das regras';
-    const bSem = document.getElementById('xrSem'); bSem.classList.toggle('on', sem); bSem.setAttribute('aria-pressed', String(sem));
     if (document.activeElement !== man && !_manual) man.value = '';
     document.getElementById('xrRegras').innerHTML = regras.map((r, i) => `<div class="ctw-rg${i === ativa ? ' on' : ''}"><button type="button" class="ctw-rg-b" data-xr-rg="${i}" aria-pressed="${i === ativa}"><b>${escapeHtml(r.nome)}</b><small>${escapeHtml(ctwRegraRot(r))}</small></button>${i === ativa ? '<button type="button" class="ctw-rg-e" data-xr-act="cfg" aria-label="Editar regra"><i class="bi bi-pencil"></i></button>' : ''}</div>`).join('')
+        + `<div class="ctw-rs${sem ? ' on' : ''}"><button type="button" class="ctw-rg-b" data-xr-act="sem" aria-pressed="${sem}"><b>Sem valor a mais</b><small>Nenhuma parcela leva valor a mais</small></button></div>`
         + (regras.length < CTW_RG_MAX ? '<button type="button" class="ctw-rg-n" data-xr-act="nova"><i class="bi bi-plus-lg"></i> Nova regra</button>' : '');
 }
 function ctwXrAbrirRegra() {

@@ -4368,17 +4368,19 @@ html.ctw-cli .ctw-cor { pointer-events: none; }
 /* "Valor adicional" e a setinha de recolher saem: o valor fica no cartão "Valor a mais" (o olho esconde) */
 html.ctw-dev .extra-value-toggle, html.ctw-dev #valorExtraContainer { display: none !important; }
 /* Entrada: rótulo à esquerda, campo à direita */
-html.ctw-dev .ctw-entrada { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-html.ctw-dev .ctw-entrada .form-label { margin: 0; white-space: nowrap; }
-html.ctw-dev .ctw-entrada .form-control { width: 170px; text-align: right; }
+html.ctw-dev .ctw-entrada .form-label { margin: 0 0 6px; }
+html.ctw-dev .ctw-entrada .form-control { width: 100%; min-height: 54px; font-size: 1.05rem; text-align: left; }
 html.ctw-dev #carrinhoAparelhosContainer { margin-bottom: .6rem !important; }
 /* Card do aparelho */
-.ctw-card { display: flex; flex-direction: column; gap: 8px; }
+.ctw-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px !important; margin-bottom: 8px !important; }
+.ctw-card .btn-remove-card { position: static !important; flex: none; width: 30px !important; height: 30px !important; padding: 0 !important; margin: 0 !important; border-radius: 50% !important; background: var(--input-bg) !important; color: var(--text-secondary) !important; font-size: .72rem !important; display: flex; align-items: center; justify-content: center; opacity: 1; }
+.ctw-card .btn-remove-card:active { background: rgba(var(--primary-color-rgb), .18); color: var(--text-color); }
+.ctw-card .product-action-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin: 0 !important; }
 .ctw-card .product-action-header h5 { font-size: .95rem; line-height: 1.35; margin: 0 !important; }
 .ctw-cores { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 !important; }
-.ctw-cor { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 11px; border: 0; border-radius: 17px; background: var(--card-bg); color: var(--text-color); font-size: .78rem; -webkit-tap-highlight-color: transparent; }
+.ctw-cor { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 11px; border: 0; border-radius: 17px; background: var(--card-bg); color: var(--text-color); font-size: .78rem; -webkit-tap-highlight-color: transparent; }
 .ctw-cor:active { background: rgba(var(--primary-color-rgb), .18); }
-.ctw-gear { width: 34px; height: 34px; margin: 0 0 0 auto; border: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); opacity: .6; font-size: 1rem; display: flex; align-items: center; justify-content: center; padding: 0; }
+.ctw-gear { width: 30px; height: 30px; margin: 0 0 0 auto; border: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); opacity: .6; font-size: 1rem; display: flex; align-items: center; justify-content: center; padding: 0; }
 .ctw-gear:active { opacity: 1; color: var(--primary-color); }
 .ctw-card .ctw-qtd-row { margin-top: 0; }
 .ctw-valor { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 1px solid var(--input-border); border-radius: 14px; background: transparent; color: var(--text-color); text-align: left; }
@@ -4402,8 +4404,7 @@ html.ctw-dev .ctw-xr { max-width: 400px; width: 100%; gap: 6px; padding: 4px 14p
 .ctw-xr.aberto .ctw-vm-h i { transform: rotate(180deg); }
 .ctw-vm-b { display: flex; flex-direction: column; gap: 10px; }
 .ctw-vm-b[hidden] { display: none; }
-.ctw-vm-dg { display: flex; gap: 8px; align-items: center; }
-.ctw-vm-dg .form-control { flex: 1; min-width: 0; }
+.ctw-vm-in { width: 100%; min-height: 54px; font-size: 1.05rem; }
 .ctw-vm-dica { font-size: .72rem; color: var(--text-secondary); }
 #xrCfgModalOverlay .custom-modal-content { max-height: 88vh; overflow-y: auto; }
 /* Maquininhas: a gaveta */
@@ -4448,19 +4449,16 @@ html.ctw-dev .ctw-tb-dev { flex-direction: row; align-items: center; justify-con
 .ctw-mvbtn:has(input:focus-visible) { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 
 /* Valor a mais: botão "Sem valor a mais" (desliga o extra de todas as parcelas sem apagar nada) */
-.ctw-vm-sem { min-height: 34px; padding: 0 12px; border-radius: 17px; border: 1px dashed var(--chapa-warn-bd); background: none; color: var(--status-warn); font-size: .8rem; font-weight: 600; -webkit-tap-highlight-color: transparent; }
-.ctw-vm-sem.on { background: var(--status-warn); color: #111; border-style: solid; }
 
 /* Valor a mais: regras (só a escolhida fica verde; as outras ficam opacas) */
 .ctw-vm-rg { display: flex; flex-direction: column; gap: 8px; }
-.ctw-rg { display: flex; align-items: stretch; border: 1px solid var(--input-border); border-radius: 16px; background: var(--input-bg); opacity: .45; }
-.ctw-rg.on { opacity: 1; border-color: var(--primary-color); background: var(--chapa-ok); }
+.ctw-rg, .ctw-rs { display: flex; align-items: stretch; border: 1px solid var(--input-border); border-radius: 16px; background: var(--input-bg); opacity: .45; }
+.ctw-rg.on, .ctw-rs.on { opacity: 1; border-color: var(--primary-color); background: var(--chapa-ok); }
 .ctw-rg-b { flex: 1; min-width: 0; min-height: 52px; padding: 8px 14px; border: 0; background: none; color: var(--text-color); text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 1px; -webkit-tap-highlight-color: transparent; }
 .ctw-rg-b b { font-size: .92rem; font-weight: 600; }
 .ctw-rg-b small { font-size: .74rem; color: var(--text-secondary); overflow-wrap: anywhere; }
-.ctw-rg.on .ctw-rg-b b { color: var(--primary-color); }
+.ctw-rg.on .ctw-rg-b b, .ctw-rs.on .ctw-rg-b b { color: var(--primary-color); }
 .ctw-rg-e { width: 48px; border: 0; background: none; color: var(--primary-color); font-size: 1rem; }
 .ctw-rg-n { min-height: 40px; border-radius: 16px; border: 1px dashed var(--input-border); background: none; color: var(--primary-color); font-size: .85rem; font-weight: 600; }
-#extraRapido.sem .ctw-rg { opacity: .45; }
 html.ctw-dev .ctw-xr.aberto { padding-bottom: 14px; }
 .ctw-rg-del { color: var(--status-danger, #f26d6d); margin-top: 14px; }
