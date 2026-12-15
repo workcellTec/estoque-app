@@ -7249,14 +7249,18 @@
             x.estado = 'liberado'; x.origem = 'lista'; x.entrada = ap.entrada; x.parcelas = ap.parcelas; x.parcela = ap.parcela;
         } else {
             x.estado = 'aguardando'; x.origem = null;
-            if (ap) x.obs = 'Está na lista, mas pede renda a partir de ' + apRs(ap.rendaMin);
+            if (ap) x.obs = 'Está na lista, mas pede renda a partir de ' + apRs(ap.rendaMin) + ' (renda do cliente: ' + ((Number(renda) || 0) > 0 ? apRs(Number(renda)) : 'não calculada') + ')';
         }
         return x;
     }
-    function pedNaLista(nome, apId) {
-        var alvo = pedNorm(nome), achou = false;
-        (_aps || []).forEach(function (a) { if (a.ativo && ((apId && a.id === apId) || (alvo && pedNorm(a.nome) === alvo))) achou = true; });
-        return achou;
+    // 'lista' = responde sozinho; 'renda' = esta na lista mas a renda do cliente nao alcanca; 'fora' = nao esta na lista.
+    // renda <= 0 (ainda sem analise) nao bloqueia: a classificacao final acontece quando a analise termina.
+    function pedSituacao(nome, apId, renda) {
+        var alvo = pedNorm(nome), ap = null;
+        (_aps || []).forEach(function (a) { if (!ap && a.ativo && ((apId && a.id === apId) || (alvo && pedNorm(a.nome) === alvo))) ap = a; });
+        if (!ap) return { st: 'fora' };
+        if (Number(renda) > 0 && ap.rendaMin > Number(renda) + 0.005) return { st: 'renda', min: ap.rendaMin };
+        return { st: 'lista' };
     }
 
     // ── Banco ──
@@ -7501,11 +7505,12 @@
     function ppTop(ctx) {
         var box = el('cs_pp_top_' + ctx); if (!box) return;
         var sel = _ppSel[ctx], jaTem = {}, h = '';
+        var pAtual = ctx === 'p' && _pedKey ? _ped[_pedKey] : null, renda = pAtual && pAtual.renda > 0 ? pAtual.renda : (ctx === 'p' && _pedMeta && _pedMeta.renda > 0 ? _pedMeta.renda : 0);
         sel.forEach(function (x) { jaTem[pedNorm(x.nome)] = 1; });
         if (sel.length) {
             h += '<div class="cs-pp-sel">' + sel.map(function (x, i) {
-                var na = pedNaLista(x.nome, x.apId);
-                return '<span class="cs-pp-tag' + (na ? '' : ' fora') + '"><span><b>' + esc(x.nome) + '</b><small>' + (na ? 'Na lista' : 'Fora da lista · vai para o gestor') + '</small></span>' +
+                var sit = pedSituacao(x.nome, x.apId, renda), na = sit.st === 'lista';
+                return '<span class="cs-pp-tag' + (na ? '' : ' fora') + '"><span><b>' + esc(x.nome) + '</b><small>' + (na ? 'Na lista' : sit.st === 'renda' ? 'Pede renda a partir de ' + apRs(sit.min) + ' · vai para o gestor' : 'Fora da lista · vai para o gestor') + '</small></span>' +
                     '<button type="button" data-act="pp-del" data-ctx="' + ctx + '" data-i="' + i + '" aria-label="Tirar"><i class="bi bi-x-lg"></i></button></span>';
             }).join('') + '</div>';
         }
@@ -7659,7 +7664,7 @@
                 corpo = '<span class="cs-g-note">' + (x.motivo ? 'Motivo do gestor: ' + esc(x.motivo) : 'O gestor não aprovou este aparelho.') + '</span>';
             } else if (x.estado === 'aguardando') {
                 tag = pedTag('Com o gestor', 'warn');
-                corpo = '<span class="cs-g-note">Você recebe um aviso quando ele responder.</span>' +
+                corpo = (x.obs ? '<span class="cs-g-note">' + esc(x.obs) + '</span>' : '') + '<span class="cs-g-note">Você recebe um aviso quando ele responder.</span>' +
                     '<button type="button" class="cs-link bad" data-act="ped-rem" data-pid="' + esc(x.pid) + '">Cancelar este produto</button>';
             } else { tag = pedTag('Analisando', 'warn'); corpo = '<span class="cs-g-note">Entra na avaliação quando a análise terminar.</span>'; }
             h += '<div class="cs-card cs-g-prod' + cls + '"><div class="cs-g-prod-h"><b>' + esc(x.nome) + '</b>' + tag + '</div>' + corpo + '</div>';
