@@ -77,7 +77,15 @@ window.teamProfilesList = teamProfilesList; // expõe desde o início
 const DEV_LS = 'ctwDevModulo';                    // { id, perfil, em, ate }
 const DEV_VALIDADE_MS = 24 * 3600 * 1000;
 const DEV_CONFERE_MS = 30 * 60 * 1000;
+const DEV_CORTE_H = 19, DEV_CORTE_M = 30;          // todo dia, neste horário, o módulo desliga sozinho em todos os aparelhos
 const DEV_SENHA = '220390';
+// Primeiro 19:30 depois de "desde" (a ativação): o módulo nunca passa dele, nem renovando
+function devCorte(desde) {
+    const d = new Date(desde || Date.now());
+    d.setHours(DEV_CORTE_H, DEV_CORTE_M, 0, 0);
+    if (d.getTime() <= (desde || Date.now())) d.setDate(d.getDate() + 1);
+    return d.getTime();
+}
 const devNomePerfil = () => (localStorage.getItem('ctwUserProfile') || '').trim().toLowerCase();
 window.ctwPerfilDev = function() {
     const nome = devNomePerfil();
@@ -87,7 +95,7 @@ window.ctwPerfilDev = function() {
 function devLerLS() { try { return JSON.parse(localStorage.getItem(DEV_LS) || 'null'); } catch (e) { return null; } }
 function devEstado() {                             // módulo ligado e válido NESTE aparelho para o perfil atual
     const e = devLerLS();
-    return e && e.id && e.ate > Date.now() && e.perfil === devNomePerfil() ? e : null;
+    return e && e.id && e.ate > Date.now() && Date.now() < devCorte(e.em) && e.perfil === devNomePerfil() ? e : null;
 }
 // Perfil com a tag "gestor" (so o perfil dev concede, na edicao do perfil). Recebe a fila do CreditoScan e ve a nota de todas as analises.
 window.ctwPerfilGestor = function() {
@@ -127,14 +135,14 @@ async function devConferir() {
         if (!v || v.desligar || (Number(todos.val()) || 0) > (e.em || 0)) return devDesligarLocal();
         const agora = Date.now();
         await update(ref(db, `settings/devAparelhos/${e.id}`), { vistoEm: agora });
-        localStorage.setItem(DEV_LS, JSON.stringify({ ...e, ate: agora + DEV_VALIDADE_MS }));
+        localStorage.setItem(DEV_LS, JSON.stringify({ ...e, ate: Math.min(agora + DEV_VALIDADE_MS, devCorte(e.em)) }));
         devAgendarFim();
     } catch (err) { /* sem conexão: segue até vencer */ }
 }
 function devAgendarFim() {
     clearTimeout(_devExp);
     const e = devEstado();
-    if (e) _devExp = setTimeout(() => window.ctwAplicarDev(), Math.min(2147483000, Math.max(1000, e.ate - Date.now() + 500)));
+    if (e) _devExp = setTimeout(() => window.ctwAplicarDev(), Math.min(2147483000, Math.max(1000, Math.min(e.ate, devCorte(e.em)) - Date.now() + 500)));
 }
 function devVigiar() {
     if (!devEstado()) return;
@@ -147,6 +155,8 @@ function devVigiar() {
     _devTimer = setInterval(devConferir, DEV_CONFERE_MS);
 }
 window.ctwDevVigiar = devVigiar;
+// App em segundo plano pode não disparar o timer: ao voltar, confere se já passou das 19:30
+document.addEventListener('visibilitychange', () => { if (!document.hidden && devLerLS()) window.ctwAplicarDev(); });
 
 async function devModeloAparelho() {
     let modelo = '';
@@ -169,7 +179,7 @@ window.ctwDevLigar = async function() {
             new Promise((_, no2) => setTimeout(() => no2(new Error('Sem conexão com o banco. Tente de novo.')), 15000))
         ]);
     } catch (e) { remove(no).catch(() => {}); throw e; }     // se a gravação ainda chegar depois, o remove que vem na fila apaga
-    localStorage.setItem(DEV_LS, JSON.stringify({ id, perfil: devNomePerfil(), em: agora, ate: agora + DEV_VALIDADE_MS }));
+    localStorage.setItem(DEV_LS, JSON.stringify({ id, perfil: devNomePerfil(), em: agora, ate: Math.min(agora + DEV_VALIDADE_MS, devCorte(agora)) }));
     window.ctwAplicarDev();
 };
 // Porta secreta (Administração → 7 toques no título das etiquetas). Para quem não é dev: silêncio total.
