@@ -6257,7 +6257,7 @@
         '.cs-job-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}',
         '.cs-job-nome{font-size:15px;font-weight:600;line-height:1.3;overflow:hidden;text-overflow:ellipsis}',
         '.cs-job-sub{font-size:12px;color:var(--text-secondary);line-height:1.4}',
-        '.cs-job-sub.ok{color:var(--cs-ok)}.cs-job-sub.warn{color:var(--cs-warn)}.cs-job-sub.bad{color:var(--cs-bad)}',
+        '.cs-job-sub.ok{color:var(--cs-ok)}.cs-job-sub.warn{color:var(--cs-warn)}.cs-job-sub.bad{color:var(--cs-bad)}.cs-job-sub.mute{color:var(--text-muted,#9aa0a6)}',
         '.cs-job-pct{font-size:13px;font-weight:600;color:var(--primary-color)}',
         '.cs-bar{height:6px;border-radius:6px;background:rgba(148,151,160,.2);overflow:hidden}',
         '.cs-bar div{height:100%;background:var(--primary-color);border-radius:6px;transition:width .4s ease}',
@@ -6270,7 +6270,7 @@
         '.cs-pronta{flex-direction:row;align-items:center;gap:12px;cursor:pointer;font-family:"Poppins",sans-serif}',
         '.cs-pronta:active{transform:scale(.99)}',
         '.cs-ring-sm{width:48px;height:48px;border-radius:50%;border:3px solid;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;flex-shrink:0}',
-        '.cs-ring-sm.ok{border-color:var(--cs-ok);color:var(--cs-ok)}.cs-ring-sm.warn{border-color:var(--cs-warn);color:var(--cs-warn)}.cs-ring-sm.bad{border-color:var(--cs-bad);color:var(--cs-bad)}',
+        '.cs-ring-sm.ok{border-color:var(--cs-ok);color:var(--cs-ok)}.cs-ring-sm.warn{border-color:var(--cs-warn);color:var(--cs-warn)}.cs-ring-sm.bad{border-color:var(--cs-bad);color:var(--cs-bad)}.cs-ring-sm.mute{border-color:var(--text-muted,#9aa0a6);color:var(--text-muted,#9aa0a6)}',
         '.cs-tag-usr{display:inline-block;vertical-align:middle;margin-left:7px;font-size:10px;font-weight:600;line-height:1;background:rgba(255,255,255,.08);color:var(--text-secondary);border:1px solid var(--input-border);border-radius:20px;padding:3px 8px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
         '.cs-seg{display:flex;gap:4px;padding:3px;margin:0 0 12px;background:var(--input-bg);border:1px solid var(--input-border);border-radius:12px}',
         '.cs-seg button{flex:1;min-height:38px;border:0;border-radius:9px;background:transparent;color:var(--text-secondary);font:inherit;font-size:13px;font-weight:600;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
@@ -7256,8 +7256,8 @@
     // Situacao do pedido para o cartao da lista do vendedor
     function pedStatus(key) {
         var p = _ped[key];
-        if (p && p.fase === 'analisando') return { txt: 'Preparando o pedido', cls: 'warn', ico: 'bi-hourglass-split' };
-        if (!pedAtivo(p) || !pedProdutos(p).length) return { txt: 'Concluída · escolha o produto', cls: 'warn', ico: 'bi-phone' };
+        if (p && p.fase === 'analisando') return { txt: 'Preparando o pedido', cls: 'mute', ico: 'bi-hourglass-split' };
+        if (!pedAtivo(p) || !pedProdutos(p).length) return { txt: 'Concluída · escolha o produto', cls: 'mute', ico: 'bi-phone' };
         var prods = pedProdutos(p);
         if (pedAguardando(p).length) return { txt: 'Enviado pro gestor', cls: 'warn', ico: 'bi-hourglass-split' };
         if (prods.every(function (x) { return x.estado === 'recusado'; })) return { txt: 'Não aprovado pelo gestor', cls: 'bad', ico: 'bi-x-lg' };
@@ -7506,8 +7506,8 @@
             c = cs = 'bad'; sub = 'Reprovado' + (meu && o.extra ? o.extra : ''); anel = mostraNota ? o.nota : '<i class="bi bi-x-lg"></i>';
         } else {
             var st = pedStatus(o.key); c = cs = st.cls; sub = st.txt; anel = '<i class="bi ' + st.ico + '"></i>';
-            // o vendedor ve a nota das proprias analises; o andamento do pedido vai no texto
-            if (meu && Number(o.nota) > 0) { anel = Math.round(Number(o.nota)); c = cor(Number(o.nota)); }
+            // o vendedor ve a nota das proprias analises; a cor e so do andamento do pedido (vermelho nao vai, amarelo com o gestor, verde com resposta, cinza processando)
+            if (meu && Number(o.nota) > 0) anel = Math.round(Number(o.nota));
         }
         var nova = meu && (o.nova || pedNova(o.key));
         var info = '<span class="cs-ring-sm ' + c + '">' + anel + '</span>' +
