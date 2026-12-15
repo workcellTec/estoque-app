@@ -3438,13 +3438,13 @@
     function cardPronta(j) {
         var d = j.dados, c = d.reprovado ? 'bad' : cor(d.nota);
         if (restrito()) return cardRestrito({ key: j.fbKey || fbKeyDe(j.uid), nome: nomeDoJob(j), dono: j.usuario || usuarioAtual(), reprovado: !!d.reprovado, nota: d.nota,
-            extra: (d.confBaixa ? ' · confiança baixa' : '') + (d.casasJogo && d.casasJogo.length ? ' · apostas detectadas' : ''), nova: !j.visto, act: 'abrir', attr: 'data-id="' + j.id + '"' });
+            extra: (d.confBaixa ? ' · confiança baixa' : '') + (d.casasJogo && d.casasJogo.length ? ' · apostas detectadas' : ''), nova: ehNovaJob(j), act: 'abrir', attr: 'data-id="' + j.id + '"' });
         var sub = d.reprovado ? 'Reprovado' + (d.confBaixa ? ' · confiança baixa' : '') + (d.casasJogo && d.casasJogo.length ? ' · apostas detectadas' : '') :
             'Aprovado' + (d.rendaEstimada > 0 ? ' · renda ' + R$(d.rendaEstimada).replace(',00', '') + '/mês' : '') + pedSufixoGestor(j.fbKey || (j.uid ? fbKeyDe(j.uid) : ''));
         return '<button type="button" class="cs-card cs-pronta" data-act="abrir" data-id="' + j.id + '">' +
             '<span class="cs-ring-sm ' + c + '">' + d.nota + '</span>' +
             '<span class="cs-job-info"><span class="cs-job-nome">' + esc(nomeDoJob(j)) + tagUsuario(j.usuario || usuarioAtual()) + '</span><span class="cs-job-sub ' + c + '">' + sub + '</span></span>' +
-            (j.visto ? '<i class="bi bi-chevron-right cs-chev"></i>' : '<span class="cs-tag-nova">Nova</span>') + '</button>';
+            (ehNovaJob(j) ? '<span class="cs-tag-nova">Nova</span>' : '<i class="bi bi-chevron-right cs-chev"></i>') + '</button>';
     }
 
     // "Meus | Todos": ve so o que este perfil mandou, ou a fila e as prontas de todos os usuarios
@@ -3461,7 +3461,7 @@
         var andam = _jobs.filter(function (j) { return j.estado !== 'pronta' && passaFiltro(j.usuario); });
         var noServidor = filaItensTela().filter(function (a) { return passaFiltro(a.usuario); });
         var prontas = prontasDeHoje();
-        var nTab = andam.length + noServidor.length + prontas.length, tn = el('cs_tab_n');
+        var nTab = andam.length + noServidor.filter(function (a) { return a.estado !== 'pronta'; }).length + _jobs.filter(function (j) { return j.estado === 'pronta' && ehNovaJob(j) && passaFiltro(j.usuario); }).length + hojeSemSessao(true).filter(ehNovaHoje).length, tn = el('cs_tab_n');
         if (tn) { tn.textContent = nTab || ''; tn.classList.toggle('cs-h', !nTab); }
         var html = filaAvisoHtml() + filtroHtml();
         if (andam.length || noServidor.length) {
@@ -3569,7 +3569,7 @@
     function atualizarBadge() {
         filaAtualizarCartaoHome();
         wgAgendar();
-        var n = _jobs.filter(function (j) { return (j.estado === 'pronta' && !j.visto) || j.estado === 'aguarda' || j.estado === 'erro'; }).length +
+        var n = _jobs.filter(function (j) { return (j.estado === 'pronta' && ehNovaJob(j)) || j.estado === 'aguarda' || j.estado === 'erro'; }).length +
             _fila.itens.filter(function (a) { return a.estado === 'erro'; }).length + hojeNaoVistas() + pedBadgeN();
         ['goCS2'].forEach(function (id) {
             var b = el(id); if (!b) return;
@@ -5432,8 +5432,8 @@
     // Contagem para o cartao da tela inicial: "2 em análise · 1 pronta"
     function filaResumoTexto(locais, servidor) {
         var and = 0, pro = hojeNaoVistas(), err = 0;
-        locais.forEach(function (j) { if (j.estado === 'pronta') { if (!j.visto) pro++; } else if (j.estado === 'erro') err++; else and++; });
-        servidor.forEach(function (a) { if (a.estado === 'fila' || a.estado === 'rodando') and++; else if (a.estado === 'pronta') pro++; else if (a.estado === 'erro') err++; });
+        locais.forEach(function (j) { if (j.estado === 'pronta') { if (ehNovaJob(j)) pro++; } else if (j.estado === 'erro') err++; else and++; });
+        servidor.forEach(function (a) { if (a.estado === 'fila' || a.estado === 'rodando') and++; else if (a.estado === 'pronta') { if (!a.usuario || a.usuario === usuarioAtual()) pro++; } else if (a.estado === 'erro') err++; });
         var p = [];
         if (and) p.push(and + ' em análise');
         if (pro) p.push(pro + (pro > 1 ? ' prontas' : ' pronta'));
@@ -5516,7 +5516,14 @@
         return _hoje.itens.filter(function (it) { return it.ts >= ini && !chaves[it.id] && (filtrar ? passaFiltro(it.operador) : ehMinha(it)); });
     }
     // o numero no cartao do CreditoScan conta so o que e deste perfil, qualquer que seja o filtro da tela
-    function hojeNaoVistas() { return hojeSemSessao(false).filter(function (it) { return !hojeVisto(it.id); }).length; }
+    function hojeNaoVistas() { return hojeSemSessao(false).filter(ehNovaHoje).length; }
+    // "Nova" = ainda nao aberta, e minha, aprovada (reprovada nao tem o que fazer) e com atividade nas ultimas 24 h. So essas entram nos contadores.
+    var NOVA_MS = 86400000;
+    function ehNovaHoje(it) { return ehMinha(it) && !hojeVisto(it.id) && it.decisao !== 'REPROVADO' && pedAtividade(it.id, it.ts) >= Date.now() - NOVA_MS; }
+    function ehNovaJob(j) {
+        var key = j.fbKey || (j.uid ? fbKeyDe(j.uid) : '');
+        return !j.visto && !(j.dados && j.dados.reprovado) && pedAtividade(key, j.tsFim || j.ts) >= Date.now() - NOVA_MS;
+    }
 
     // Ultima atividade da analise: a resposta do gestor (se veio depois) ou o proprio envio. E por ela que a lista ordena e agrupa por dia.
     function pedAtividade(key, ts) { var p = key ? _ped[key] : null; return Math.max(ts || 0, p && p.tsResp ? p.tsResp : 0); }
@@ -5542,13 +5549,13 @@
     function cardHoje(it) {
         var nota = typeof it.nota === 'number' ? it.nota : (parseInt(it.nota) || 0), rep = it.decisao === 'REPROVADO', c = rep ? 'bad' : cor(nota);
         if (restrito()) return cardRestrito({ key: it.id, nome: it.nomeCliente || 'Cliente', dono: it.operador && it.operador !== '--' ? it.operador : '', reprovado: rep, nota: nota,
-            extra: it.casasJogo ? ' · apostas detectadas' : '', nova: ehMinha(it) && !hojeVisto(it.id), act: 'abrir-h', attr: 'data-hid="' + esc(it.id) + '"' });
+            extra: it.casasJogo ? ' · apostas detectadas' : '', nova: ehNovaHoje(it), act: 'abrir-h', attr: 'data-hid="' + esc(it.id) + '"' });
         var sub = rep ? 'Reprovado' + (it.casasJogo ? ' · apostas detectadas' : '') :
             'Aprovado' + (it.rendaEstimada > 0 ? ' · renda ' + R$(it.rendaEstimada).replace(',00', '') + '/mês' : '') + pedSufixoGestor(it.id);
         return '<button type="button" class="cs-card cs-pronta" data-act="abrir-h" data-hid="' + esc(it.id) + '">' +
             '<span class="cs-ring-sm ' + c + '">' + nota + '</span>' +
             '<span class="cs-job-info"><span class="cs-job-nome">' + esc(it.nomeCliente || 'Cliente') + tagUsuario(it.operador && it.operador !== '--' ? it.operador : '') + '</span><span class="cs-job-sub ' + c + '">' + sub + '</span></span>' +
-            (ehMinha(it) && !hojeVisto(it.id) ? '<span class="cs-tag-nova">Nova</span>' : '<i class="bi bi-chevron-right cs-chev"></i>') + '</button>';
+            (ehNovaHoje(it) ? '<span class="cs-tag-nova">Nova</span>' : '<i class="bi bi-chevron-right cs-chev"></i>') + '</button>';
     }
 
     // Busca no Firebase o que foi feito hoje (por tras: a lista guardada no aparelho ja esta na tela)
