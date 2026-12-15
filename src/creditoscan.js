@@ -3469,7 +3469,12 @@
                 andam.map(cardAndamento).join('') + noServidor.map(cardServidor).join('');
         }
         if (prontas.length) {
-            html += '<div class="cs-sec-h"><span>Prontas</span><em>hoje</em></div>' + prontas.map(function (p) { return p.html; }).join('');
+            var diaAtual = '';
+            prontas.forEach(function (p) {
+                var r = diaRotulo(p.t);
+                if (r !== diaAtual) { diaAtual = r; html += '<div class="cs-sec-h"><span>Análises de ' + (r === 'Hoje' ? 'hoje' : r === 'Ontem' ? 'ontem' : esc(r)) + '</span></div>'; }
+                html += p.html;
+            });
         }
         box.innerHTML = html;
     }
@@ -3515,6 +3520,7 @@
             itens.push(it);
         });
         hojeSemSessao(false).forEach(function (h) {   // prontas de hoje que vieram do historico
+            if (h.ts < ini) return;   // o widget mostra so o dia; a semana fica na tela do app
             var nota = Math.round(Number(h.nota) || 0), rep = h.decisao === 'REPROVADO';
             if (restrito() && !rep) itens.push({ id: 'h:' + h.id, nome: wgNomeCurto(h.nomeCliente), t: h.ts, est: 'aguarda' });
             else itens.push({ id: 'h:' + h.id, nome: wgNomeCurto(h.nomeCliente), t: h.ts, est: rep ? 'reprovada' : 'aprovada', nota: nota, faixa: rep ? '' : (WG_FAIXA[riscoPorNota(nota).risco] || '') });
@@ -5454,10 +5460,21 @@
     // Vem do historico (Firebase) + o que acabou de ficar pronto nesta sessao (sem repetir).
     // "Nova" e lembrada no aparelho ate a analise ser aberta.
     // ================================================================
-    var HOJE_LS = 'cs_hoje_v1', VISTOS_LS = 'cs_vistos_v1', HOJE_MAX = 30;
+    var HOJE_LS = 'cs_hoje_v1', VISTOS_LS = 'cs_vistos_v1', HOJE_MAX = 80, HOJE_DIAS = 7;
     var _hoje = { itens: [], carregando: false };
 
     function inicioDoDia() { var d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
+    // Historico da tela inicial: hoje + os 6 dias anteriores
+    function inicioJanela() { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (HOJE_DIAS - 1)); return d.getTime(); }
+    // "Hoje", "Ontem", "Segunda-feira, 08/12"
+    function diaRotulo(t) {
+        var d = new Date(t), h = new Date(); d.setHours(0, 0, 0, 0); h.setHours(0, 0, 0, 0);
+        var n = Math.round((h.getTime() - d.getTime()) / 86400000);
+        if (n <= 0) return 'Hoje';
+        if (n === 1) return 'Ontem';
+        var r = d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+        return r.charAt(0).toUpperCase() + r.slice(1);
+    }
     function operadorAtual() { return window.currentUserProfile || safeGet('ctwUserProfile') || '--'; }
     // Perfil do app que esta usando este aparelho ('' se nao houver). E o nome que vai na etiqueta e no aviso "Analise pronta".
     function usuarioAtual() { var u = window.currentUserProfile || safeGet('ctwUserProfile') || ''; return String(u).trim(); }
@@ -5475,7 +5492,7 @@
     function hojeVisto(id) { return !!(id && lsLer(VISTOS_LS, {})[id]); }
     function hojeMarcarVisto(id) {
         if (!id) return;
-        var v = lsLer(VISTOS_LS, {}), limite = Date.now() - 4 * 86400000, k;
+        var v = lsLer(VISTOS_LS, {}), limite = Date.now() - 9 * 86400000, k;
         v[id] = Date.now();
         for (k in v) if (v[k] < limite) delete v[k];   // nao cresce para sempre
         lsGravar(VISTOS_LS, v);
@@ -5488,24 +5505,36 @@
     }
 
     function hojeCarregarCache() {
-        var c = lsLer(HOJE_LS, []), ini = inicioDoDia();
+        var c = lsLer(HOJE_LS, []), ini = inicioJanela();
         _hoje.itens = (Array.isArray(c) ? c : []).filter(function (it) { return it && it.id && it.ts >= ini; });
     }
 
     // Itens de hoje que NAO estao ja na lista da sessao (as da sessao tem prioridade: carregam estado como a calculadora aberta)
     function hojeSemSessao(filtrar) {
-        var ini = inicioDoDia(), chaves = {};
+        var ini = inicioJanela(), chaves = {};
         _jobs.forEach(function (j) { if (j.fbKey) chaves[j.fbKey] = 1; });
         return _hoje.itens.filter(function (it) { return it.ts >= ini && !chaves[it.id] && (filtrar ? passaFiltro(it.operador) : ehMinha(it)); });
     }
     // o numero no cartao do CreditoScan conta so o que e deste perfil, qualquer que seja o filtro da tela
     function hojeNaoVistas() { return hojeSemSessao(false).filter(function (it) { return !hojeVisto(it.id); }).length; }
 
-    // Lista unica de "Prontas de hoje": sessao + historico, mais nova primeiro
+    // Ultima atividade da analise: a resposta do gestor (se veio depois) ou o proprio envio. E por ela que a lista ordena e agrupa por dia.
+    function pedAtividade(key, ts) { var p = key ? _ped[key] : null; return Math.max(ts || 0, p && p.tsResp ? p.tsResp : 0); }
+
+    // Lista unica do historico (7 dias): sessao + historico + pedidos respondidos depois, pela ultima atividade, mais nova primeiro
     function prontasDeHoje() {
-        var ini = inicioDoDia(), lista = [];
-        _jobs.forEach(function (j) { if (j.estado === 'pronta' && (j.tsFim || j.ts) >= ini && passaFiltro(j.usuario)) lista.push({ t: j.tsFim || j.ts, html: cardPronta(j) }); });
-        hojeSemSessao(true).forEach(function (it) { lista.push({ t: it.ts, html: cardHoje(it) }); });
+        var ini = inicioJanela(), lista = [], usados = {};
+        _jobs.forEach(function (j) {
+            var key = j.fbKey || (j.uid ? fbKeyDe(j.uid) : ''), t = pedAtividade(key, j.tsFim || j.ts);
+            if (j.estado === 'pronta' && t >= ini && passaFiltro(j.usuario)) { lista.push({ t: t, html: cardPronta(j) }); if (key) usados[key] = 1; }
+        });
+        hojeSemSessao(true).forEach(function (it) { lista.push({ t: pedAtividade(it.id, it.ts), html: cardHoje(it) }); usados[it.id] = 1; });
+        // vendedor: pedido antigo que o gestor respondeu agora (a analise ja saiu da janela, mas a resposta e nova)
+        if (restrito()) Object.keys(_ped).forEach(function (k) {
+            var p = _ped[k];
+            if (usados[k] || !p || p.fase !== 'ativo' || !p.tsResp || p.tsResp < ini || !ehDono(p.vendedor) || !passaFiltro(p.vendedor)) return;
+            lista.push({ t: p.tsResp, html: cardRestrito({ key: k, nome: p.nome || 'Cliente', dono: p.vendedor || '', reprovado: false, nota: p.nota, extra: '', nova: false, act: 'abrir-h', attr: 'data-hid="' + esc(k) + '"' }) });
+        });
         lista.sort(function (a, b) { return b.t - a.t; });
         return lista.slice(0, HOJE_MAX);
     }
@@ -5529,8 +5558,8 @@
         try {
             await esperarFirebase(8000);
             var db = window._firebaseDB; if (!db) return;
-            var fb = await import('https://www.gstatic.com/firebasejs/11.9.1/firebase-database.js'), ini = inicioDoDia(), snap;
-            try { snap = await fb.get(fb.query(fb.ref(db, SAVE_PATH), fb.orderByChild('ts'), fb.startAt(ini))); }
+            var fb = await import('https://www.gstatic.com/firebasejs/11.9.1/firebase-database.js'), ini = inicioJanela(), snap;
+            try { snap = await fb.get(fb.query(fb.ref(db, SAVE_PATH), fb.orderByChild('ts'), fb.startAt(ini), fb.limitToLast(150))); }
             catch (e1) {
                 // sem indice/consulta: le tudo e filtra aqui (leitura dividida). So com o CreditoScan aberto: em segundo plano
                 // (abrir o app, voltar a ele) baixar o no inteiro entope a conexao e deixa o resto do app lento.
@@ -5784,6 +5813,8 @@
 
         h += cartaoTelefone(job);
 
+        // Vendedor: volta ao pedido de produtos (pedir outro aparelho)
+        if (!reprov && restrito() && _ped[job.fbKey || (job.uid ? fbKeyDe(job.uid) : '')]) h += '<button type="button" class="cs-g-addbtn" data-act="ped-res">Ver pedido de produtos</button>';
         // Calcular aparelho (recolhido)
         if (!reprov) {
             var cc = job.calc;
@@ -6042,6 +6073,7 @@
         else if (a === 'ap-copy') copiarTexto(apMensagemAtual(job), b);
         else if (a === 'ap-wpp') apAbrirWpp(job);
         else if (a === 'ap-cfg') abrirConfig('ap');
+        else if (a === 'ped-res') pedAbrir(job.fbKey || (job.uid ? fbKeyDe(job.uid) : ''), pedMetaDados(job));
         else if (a === 'calc-go') calcular();
         else if (a === 'cat-pick') escolherDoCatalogo(job, b.getAttribute('data-id'));
         else if (a === 'acr-toggle') alternarAcrescimo(job);
@@ -6479,7 +6511,7 @@
         '<div class="cs-body">'+
             '<div class="cs-seg" role="tablist" aria-label="Tela">'+
                 '<button type="button" role="tab" class="on" id="cs_tab_nova" aria-selected="true">Nova análise</button>'+
-                '<button type="button" role="tab" id="cs_tab_hist" aria-selected="false">Histórico do dia<span class="cs-tab-n cs-h" id="cs_tab_n"></span></button>'+
+                '<button type="button" role="tab" id="cs_tab_hist" aria-selected="false">Histórico<span class="cs-tab-n cs-h" id="cs_tab_n"></span></button>'+
             '</div>'+
             '<button type="button" class="cs-btn cs-btn-ghost cs-h" id="cs_btn_fila"><i class="bi bi-hourglass-split"></i> Fila do gestor <span class="cs-fila-n cs-h" id="cs_fila_n"></span></button>'+
             '<div id="cs_form" style="display:flex;flex-direction:column;gap:14px">'+
@@ -7227,7 +7259,7 @@
         if (p && p.fase === 'analisando') return { txt: 'Preparando o pedido', cls: 'warn', ico: 'bi-hourglass-split' };
         if (!pedAtivo(p) || !pedProdutos(p).length) return { txt: 'Concluída · escolha o produto', cls: 'warn', ico: 'bi-phone' };
         var prods = pedProdutos(p);
-        if (pedAguardando(p).length) return { txt: 'Aguardando o gestor', cls: 'warn', ico: 'bi-hourglass-split' };
+        if (pedAguardando(p).length) return { txt: 'Enviado pro gestor', cls: 'warn', ico: 'bi-hourglass-split' };
         if (prods.every(function (x) { return x.estado === 'recusado'; })) return { txt: 'Não aprovado pelo gestor', cls: 'bad', ico: 'bi-x-lg' };
         if (pedRespGestor(p)) return { txt: 'Gestor respondeu', cls: 'ok', ico: 'bi-check-lg' };
         return { txt: 'Resposta pronta', cls: 'ok', ico: 'bi-check-lg' };
@@ -7469,25 +7501,31 @@
     // ── Cartao da lista para quem NAO ve a nota ──
     // Aprovada: so o andamento do pedido. Reprovada: a nota aparece so na propria analise, na aba "Meus". Analise de outro: so status, sem abrir.
     function cardRestrito(o) {
-        var meu = ehDono(o.dono), mostraNota = o.reprovado && meu && filtroUsuario() === 'meus', c, sub, anel;
+        var meu = ehDono(o.dono), mostraNota = o.reprovado && meu && filtroUsuario() === 'meus', c, cs, sub, anel;
         if (o.reprovado) {
-            c = 'bad'; sub = 'Reprovado' + (meu && o.extra ? o.extra : ''); anel = mostraNota ? o.nota : '<i class="bi bi-x-lg"></i>';
+            c = cs = 'bad'; sub = 'Reprovado' + (meu && o.extra ? o.extra : ''); anel = mostraNota ? o.nota : '<i class="bi bi-x-lg"></i>';
         } else {
-            var st = pedStatus(o.key); c = st.cls; sub = st.txt; anel = '<i class="bi ' + st.ico + '"></i>';
+            var st = pedStatus(o.key); c = cs = st.cls; sub = st.txt; anel = '<i class="bi ' + st.ico + '"></i>';
+            // o vendedor ve a nota das proprias analises; o andamento do pedido vai no texto
+            if (meu && Number(o.nota) > 0) { anel = Math.round(Number(o.nota)); c = cor(Number(o.nota)); }
         }
         var nova = meu && (o.nova || pedNova(o.key));
         var info = '<span class="cs-ring-sm ' + c + '">' + anel + '</span>' +
-            '<span class="cs-job-info"><span class="cs-job-nome">' + esc(o.nome) + tagUsuario(o.dono) + '</span><span class="cs-job-sub ' + c + '">' + esc(sub) + '</span></span>';
+            '<span class="cs-job-info"><span class="cs-job-nome">' + esc(o.nome) + tagUsuario(o.dono) + '</span><span class="cs-job-sub ' + cs + '">' + esc(sub) + '</span></span>';
         if (!meu) return '<div class="cs-card cs-pronta cs-ro">' + info + '</div>';
         return '<button type="button" class="cs-card cs-pronta" data-act="' + o.act + '" ' + o.attr + '>' + info +
             (nova ? '<span class="cs-tag-nova">Nova</span>' : '<i class="bi bi-chevron-right cs-chev"></i>') + '</button>';
     }
-
-    // Abrir uma analise: o vendedor so abre as proprias; aprovada abre o pedido (sem nota), reprovada abre o resultado normal
+    // Todos os produtos foram liberados pela propria lista (ninguem do gestor envolvido)
+    function pedTudoAutomatico(p) {
+        var prods = pedAtivo(p) ? pedProdutos(p) : [];
+        return prods.length > 0 && prods.every(function (x) { return x.estado === 'liberado' && x.origem === 'lista'; });
+    }
     function pedInterceptar(job) {
         var dono = job.usuario || '';
         if (!ehDono(dono)) { avisar('Esta análise é de outro vendedor. Só o gestor vê o resultado dela.'); return true; }
         if (job.dados.reprovado) return false;
+        if (pedTudoAutomatico(_ped[job.fbKey || (job.uid ? fbKeyDe(job.uid) : '')])) return false;   // a lista aprovou tudo sozinha: abre o resultado completo
         job.visto = true; hojeMarcarVisto(job.fbKey); removerBanner(job.id);
         var kp = job.fbKey || (job.uid ? fbKeyDe(job.uid) : '');
         if (_ped[kp] && _ped[kp].fase === 'analisando') pedFinalizar(job);   // pedido que ficou preso (outro aparelho/sem rede): fecha agora
@@ -7648,6 +7686,11 @@
 
     function pedHtmlVendedor(p) {
         var h = '', prods = p ? pedProdutos(p) : [], ag = p ? pedAguardando(p) : [];
+        if (p && p.fase === 'ativo' && p.nota != null) {
+            var nt = Number(p.nota) || 0, corV = nt >= 60 ? 'ok' : nt > NOTA_REPROVA ? 'warn' : 'bad', fx = { FORTE: 'Forte', MEDIO: 'Médio', FRACO: 'Fraco' }[riscoPorNota(nt).risco];
+            h += '<div class="cs-card cs-g-sum"><div class="cs-g-sum-n"><div><span>Nota</span><b class="' + corV + '">' + nt + '</b></div><div class="w"><span>Perfil</span><b>' + fx + '</b></div></div>' +
+                (p.resumo ? '<span class="cs-g-note">' + esc(p.resumo) + '</span>' : '') + '</div>';
+        }
         if (p && p.fase === 'analisando') {
             h += '<div class="cs-g-banner warn"><i class="bi bi-hourglass-split"></i><div><b>Analisando</b><span>Os produtos entram na avaliação assim que a análise terminar.</span></div></div>';
         } else if (ag.length) {
