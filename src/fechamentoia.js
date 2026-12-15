@@ -823,7 +823,6 @@ function gdLancar() {
 function gdSheetEvento(e) {
     if (e.currentTarget.dataset.k === 'zap') return gdZapEvento(e);
     if (e.currentTarget.dataset.k === 'dias') return gdDiasEvento(e);
-    if (e.currentTarget.dataset.k === 'per' || e.currentTarget.dataset.k === 'luc') return lucSheetEvento(e);
     const h = G && G.sh; if (!h) return;
     if (e.type === 'input') {
         if (e.target.id === 'gdShV') { mascararDinheiro(e.target, e.inputType === 'insertFromPaste'); h.valor = dinheiro(e.target.value) || 0; h.err = ''; gdShFimPintar(); }
@@ -1839,7 +1838,7 @@ async function decorarHistorico(container, lista) {
 // Vale para toda garantia que a Detalhada consegue abrir (recibo, orçamento e situação ficam de fora), pelos mesmos registros que o painel "Valor líquido" do cartão usa:
 // sem registro = o pagamento nunca foi detalhado (ex.: feita pela Garantia comum, com o valor lançado inteiro); registro incompleto, ou com o valor da garantia mudado depois = falta corrigir.
 const PEND_ROT = { sem: { rot: 'Pagamento não detalhado', acao: 'Detalhar' }, inc: { rot: 'Pagamento incompleto', acao: 'Corrigir' }, desat: { rot: 'Pagamento desatualizado', acao: 'Corrigir' } };
-const PEND = { so: false, cont: null, sig: '', base: 0 };      // so = "Ver só elas" ligado; cont = contagem da lista que o filtro normal deixou passar
+const PEND = { so: false, cont: null, sig: '', base: 0, todos: [] };      // so = "Ver só elas" ligado; cont = contagem da lista que o filtro normal deixou passar
 function pendPag(doc) {
     if (!MAPA || MAPA.falha || !MAPA.data || !ehDocValido(doc) || doc.type === 'recibo') return null;
     const rec = MAPA.data[doc.id];
@@ -1848,30 +1847,21 @@ function pendPag(doc) {
     return Math.abs((Number(rec.totalGarantia) || 0) - totalItens(doc.items)) >= 0.01 ? 'desat' : null;
 }
 const pendSig = lista => (lista || []).filter(d => pendPag(d)).map(d => d.id).join(',');
-// A lista do Histórico (app.js) passa por aqui a cada filtro: as pendentes sobem para o começo (ou ficam só elas) e o cartão ganha a tira.
+// A lista do Histórico (app.js) passa por aqui a cada filtro: a ordem não muda (ficam só as pendentes quando "sem detalhamento" está ligado) e o cartão ganha a tira.
 // completa = todas as garantias carregadas: a assinatura das pendências é medida nela, para saber quando a lista precisa ser refeita.
 function pendAplicar(lista, completa) {
     const mapa = new Map(), cont = { total: 0, sem: 0, inc: 0, desat: 0 };
-    PEND.sig = pendSig(completa); PEND.base = lista.length;
+    PEND.sig = pendSig(completa); PEND.base = lista.length; PEND.todos = lista.map(d => d.id);
     lista.forEach(d => { const t = pendPag(d); if (t) { mapa.set(d.id, PEND_ROT[t]); cont[t]++; cont.total++; } });
     window._ctwGdPend = mapa; PEND.cont = cont;
     if (!cont.total) { PEND.so = false; return lista; }
     const antes = lista.filter(d => mapa.has(d.id));
-    return PEND.so ? antes : antes.concat(lista.filter(d => !mapa.has(d.id)));
+    return PEND.so ? antes : lista;                              // a ordem é sempre a da lista (mais recente primeiro); as pendentes só ganham a tira no cartão
 }
 // O pagamento de alguma garantia mudou (salvou, apagou, trocou de dono) ou os registros acabaram de chegar: refaz a lista uma vez.
 function pendRever() {
     if (!ehDev() || !(window.ctwGdHistAtivo && window.ctwGdHistAtivo()) || !window.ctwHistRefiltrar) return;
     if (pendSig(LISTA_H) !== PEND.sig) window.ctwHistRefiltrar();
-}
-function pendPintar(el) {
-    if (!el) return;
-    const c = PEND.cont;
-    if (!c || !c.total) { el.innerHTML = ''; return; }
-    const pl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
-    const partes = [c.sem && pl(c.sem, 'sem detalhar', 'sem detalhar'), c.inc && pl(c.inc, 'incompleto', 'incompletos'), c.desat && pl(c.desat, 'desatualizado', 'desatualizados')].filter(Boolean).join(' · ');
-    el.innerHTML = `<div class="gd-pend">${ico('warn')}<div class="gd-pend-t"><b>${c.total === 1 ? '1 garantia precisa' : c.total + ' garantias precisam'} de atenção</b><small>Pagamento detalhado: ${partes}</small></div>
-      <div class="gd-pend-a"><button type="button" class="gd-pend-b" data-gd="pend-ver">${PEND.so ? 'Mostrar todas' : 'Ver só elas'}</button>${PEND.so ? `<button type="button" class="gd-pend-l" data-gd="pend-limpa">${ico('x')}Limpar</button>` : ''}</div></div>`;
 }
 window.ctwGdPendAplicar = pendAplicar;
 
@@ -1880,60 +1870,24 @@ window.ctwGdPendAplicar = pendAplicar;
 // Aqui entra o LUCRO, sobre as garantias que esse filtro deixou passar (window._ctwHistIds): usa só o líquido já gravado (settings/fechamentosIA),
 // o app não recalcula nada. Fica de fora o que não tem líquido válido: pagamento incompleto, valor da garantia mudado depois do cálculo, ou garantia
 // da Detalhada sem pagamento informado (contados no aviso).
-const LUC_RAPIDO = ['30', '50', '100', '200', '500'];
-const LUC_PERNOME = { hoje: ['Hoje', 'hoje'], ontem: ['Ontem', 'ontem'], semana: ['Esta semana', 'nesta semana'], mes: ['Este mês', 'neste mês'], mespassado: ['Mês passado', 'no mês passado'], tudo: ['Tudo', 'em todo o tempo'] };
-const lucZero = () => ({ modo: 'mais', val: '', per: 'mes', aberto: null, dados: null, escopo: '', ts: 0, erro: '', carregando: false, iniciado: false, datasAntes: null });
+const LUC_MIN = 100;                                          // corte fixo do contador: "lucro acima de R$ 100"
+const lucZero = () => ({ ativo: false, aberto: null, dados: null, escopo: '', ts: 0, erro: '', carregando: false, iniciado: false, datasAntes: null });
 const LUC = Object.assign(lucZero(), { seq: 0 });
 const sanePerfil = n => String(n || '').trim().replace(/[.#$\[\]\/]/g, '_').slice(0, 60);
 
-// "+50", "50", "+1.250,50", "R$ 80" → { n: 50 }; "-20" → { n: -20, perda: true }; vazio → null; ilegível → { erro: true }
-function lucParse(q) {
-    const t = String(q || '').replace(/\s/g, '').replace(/^([+-]?)R\$/i, '$1');
-    if (!t) return null;
-    const m = /^([+-]?)(\d{1,3}(?:\.\d{3})+|\d+)(?:[,.](\d{1,2}))?$/.exec(t);
-    if (!m) return { erro: true };
-    const n = parseFloat(m[2].replace(/\./g, '') + (m[3] ? '.' + m[3] : ''));
-    return m[1] === '-' ? { n: -n, perda: true } : { n };
-}
-const lucBate = (lucro, r) => r.max !== undefined ? lucro < r.max - 0.005 : r.perda ? lucro <= r.n + 0.005 : (r.n === 0 ? lucro > 0.005 : lucro >= r.n - 0.005);
-// Valor digitado no campo de lucro: vazio → null; ilegível → NaN; senão, o número (o sinal vem do botão Mais de / Menos de / Prejuízo)
-const lucNum = q => { const p = lucParse(String(q || '').replace(/^\s*[+-]/, '')); return p === null ? null : p.erro ? NaN : p.n; };
-// O filtro de lucro que vale agora: null = nenhum; { erro } = valor ilegível; { n } mais de; { max } menos de; { perda, n } prejuízo (sem valor = qualquer prejuízo)
-function lucFiltro() {
-    const n = lucNum(LUC.val);
-    if (n !== null && isNaN(n)) return { erro: true };
-    if (LUC.modo === 'prej') return { perda: true, n: n === null ? -0.01 : -n };
-    if (n === null) return null;
-    return LUC.modo === 'menos' ? { max: n } : { n };
-}
-const lucMoeda = n => 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });   // "R$ 100", "R$ 1.250,50": cabe no botão
-const lucCrit = r => r.max !== undefined ? `lucro abaixo de ${lucMoeda(r.max)}` : r.perda ? (r.n === -0.01 ? 'prejuízo' : `prejuízo de ${lucMoeda(-r.n)} ou mais`) : r.n === 0 ? 'lucro' : `lucro de ${lucMoeda(r.n)} ou mais`;
-const lucChipRot = r => !r || r.erro ? 'Lucro' : r.max !== undefined ? `Menos de ${lucMoeda(r.max)}` : r.perda ? (r.n === -0.01 ? 'Prejuízo' : `Prejuízo de ${lucMoeda(-r.n)}+`) : `Mais de ${lucMoeda(r.n)}`;
+const lucBate = (lucro, r) => lucro > r.n + 0.005;
+const lucFiltro = () => LUC.ativo ? { n: LUC_MIN } : null;       // null = sem filtro de lucro
+const lucMoeda = n => 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const lucCrit = r => `lucro acima de ${lucMoeda(r.n)}`;
 
 // Período: os campos De/Até da busca do Histórico (app.js). Só um lado preenchido vale como "a partir de" / "até"; De maior que Até: troca.
 const lucInp = () => ({ de: document.getElementById('bookipDateFrom'), ate: document.getElementById('bookipDateTo') });
 function lucDatas() { const { de, ate } = lucInp(); let a = de ? de.value : '', b = ate ? ate.value : ''; if (a && b && a > b) [a, b] = [b, a]; return { de: a, ate: b }; }
-function lucPresets() {
-    const f = d => dataLocal(d.getTime()), hj = inicioDia(Date.now()), seg = new Date(hj), ont = new Date(hj);
-    seg.setDate(seg.getDate() - ((seg.getDay() + 6) % 7)); ont.setDate(ont.getDate() - 1);
-    return {
-        hoje: [f(hj), f(hj)], ontem: [f(ont), f(ont)], semana: [f(seg), f(hj)], mes: [f(new Date(hj.getFullYear(), hj.getMonth(), 1)), f(hj)],
-        mespassado: [f(new Date(hj.getFullYear(), hj.getMonth() - 1, 1)), f(new Date(hj.getFullYear(), hj.getMonth(), 0))], tudo: ['', '']
-    };
-}
-// Grava o período nos campos da busca e deixa o filtro normal da lista (e a contagem) fazer o resto. nome = atalho usado ('' = datas escolhidas à mão)
-function lucAplicaPeriodo(nome, de, ate) {
-    const c = lucInp(); if (!c.de || !c.ate) return;
-    if (nome) { const p = lucPresets()[nome]; de = p[0]; ate = p[1]; }
-    LUC.per = nome || ''; c.de.value = de; c.ate.value = ate;
-    c.ate.dispatchEvent(new Event('change'));
-}
-function lucPeriodoRot() {
-    if (LUC_PERNOME[LUC.per]) return { chip: LUC_PERNOME[LUC.per][0], frase: LUC_PERNOME[LUC.per][1] };
+function lucFrase() {
     const { de, ate } = lucDatas(), ano = String(new Date().getFullYear()), f = iso => iso.slice(8) + '/' + iso.slice(5, 7) + (iso.slice(0, 4) === ano ? '' : '/' + iso.slice(0, 4));
-    if (!de && !ate) return { chip: 'Tudo', frase: 'em todo o tempo' };
-    if (de && ate) return de === ate ? { chip: f(de), frase: 'em ' + f(de) } : { chip: `${f(de)} – ${f(ate)}`, frase: `de ${f(de)} a ${f(ate)}` };
-    return de ? { chip: 'A partir de ' + f(de), frase: 'a partir de ' + f(de) } : { chip: 'Até ' + f(ate), frase: 'até ' + f(ate) };
+    if (!de && !ate) return 'em todo o tempo';
+    if (de && ate) return de === ate ? 'em ' + f(de) : `de ${f(de)} a ${f(ate)}`;
+    return de ? 'a partir de ' + f(de) : 'até ' + f(ate);
 }
 function lucDia(doc, rec) {                      // dia da venda: a data digitada na garantia; sem ela, o dia em que foi criada
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(doc.dataVenda || '');
@@ -1986,7 +1940,6 @@ const lucPlural = (n, s, p) => n + ' ' + (n === 1 ? s : p);
 // total = garantias que o filtro normal deixou (texto, perfil, e-mail, período); L = dessas, as que batem com o lucro
 function lucResultado() {
     const ids = window._ctwHistIds, total = ids ? ids.length : null, r = lucFiltro();
-    if (r && r.erro) return { total, erro: true };
     if (!r) return { total };
     if (LUC.erro) return { total, falha: LUC.erro };
     const base = lucBase();
@@ -2009,36 +1962,39 @@ function lucCartao(x) {
 function lucPintar() {
     const bq = GO && GO.querySelector('#gdBusca'); if (!bq) return;
     const res = GO.querySelector('#gdLucRes'), hist = GO.querySelector('#gdHist'), st = bq.querySelector('#gdBqSt'), av = bq.querySelector('#gdLucAv');
-    const R = lucResultado(), P = lucPeriodoRot(), r = R.r, tot = R.total;
-    const pl = lucPlural(tot || 0, 'garantia', 'garantias').replace(/^\d+ /, '');
-    bq.querySelector('#gdBqPer span').textContent = P.chip;
-    const cl = bq.querySelector('#gdBqLuc'); cl.classList.toggle('on', !!r); cl.querySelector('.gd-bq-x').hidden = !r; cl.querySelector('span').textContent = lucChipRot(R.erro ? null : r);
-    let html = '', aviso = '', lista = '';
-    if (R.erro) html = '<div class="gd-luc-s nada">Não entendi esse valor. Use por exemplo <b>80</b> ou <b>120,50</b>.</div>';
-    else if (R.falha) html = `<div class="gd-luc-s nada">Não consegui ler os registros: ${esc(R.falha)}. <b>Tente de novo</b> em instantes.</div>`;
-    else if (R.carregando) html = '<div class="gd-luc-s nada">Procurando…</div>';
-    else if (R.L) {
-        const L = R.L, soma = r2(L.reduce((x, y) => x + y.lucro, 0));
-        html = `<div class="gd-bq-st"><div class="gd-bq-k"><b>${tot}</b><small>${pl} ${P.frase}</small></div><div class="gd-bq-k hl"><b>${L.length}</b><small>com ${lucCrit(r)}</small></div>${L.length ? `<div class="gd-bq-k"><b>${sinal(soma)}</b><small>soma ${L.length === 1 ? 'dessa venda' : 'dessas ' + L.length}</small></div>` : ''}</div>`
-            + (L.length ? '' : `<div class="gd-luc-s nada">Nenhuma venda com ${lucCrit(r)} ${P.frase}. Tente outro valor ou período.</div>`);
-        if (R.fora) aviso = `${lucPlural(R.fora, 'venda sem líquido válido ficou', 'vendas sem líquido válido ficaram')} de fora (pagamento não informado, incompleto ou desatualizado).`;
-        lista = L.map(lucCartao).join('');
-    } else if (tot != null) html = `<div class="gd-bq-n"><b>${tot}</b><span>${PEND.so ? `de ${lucPlural(PEND.base, 'garantia', 'garantias')} ${P.frase} · só as pendentes` : `${pl} ${P.frase}`}</span></div>`;
-    st.innerHTML = html; av.textContent = aviso; res.innerHTML = lista; pendPintar(bq.querySelector('#gdPend'));
-    hist.classList.toggle('gd-busca', !!r && !R.erro);          // com lucro filtrado, a lista comum sai de cena (a barra de busca continua)
-    const w = document.getElementById('gdSheet'); if (w && (w.dataset.k === 'per' || w.dataset.k === 'luc')) lucSheetAtualiza(w, R, P);
+    const { de, ate } = lucDatas();
+    if (!(de && ate)) {                                        // sem período escolhido os contadores não aparecem (e os filtros deles saem)
+        const refaz = PEND.so; LUC.ativo = false; PEND.so = false;
+        st.innerHTML = ''; av.textContent = ''; res.innerHTML = ''; hist.classList.remove('gd-busca');
+        if (refaz && window.ctwHistRefiltrar) window.ctwHistRefiltrar();
+        return;
+    }
+    const R = lucResultado(), frase = lucFrase(), base = lucBase(), no = new Set(PEND.todos || []);
+    const nLuc = base ? base.filter(x => no.has(x.id) && x.ok && lucBate(x.lucro, { n: LUC_MIN })).length : null, nPend = PEND.cont ? PEND.cont.total : 0;
+    let msg = '', aviso = '', lista = '';
+    if (LUC.ativo) {
+        if (R.falha) msg = `Não consegui ler os registros: ${esc(R.falha)}. <b>Tente de novo</b> em instantes.`;
+        else if (R.carregando) msg = 'Procurando…';
+        else if (R.L) {
+            if (!R.L.length) msg = `Nenhuma venda com ${lucCrit(R.r)} ${frase}.`;
+            if (R.fora) aviso = `${lucPlural(R.fora, 'venda sem líquido válido ficou', 'vendas sem líquido válido ficaram')} de fora (pagamento não informado, incompleto ou desatualizado).`;
+            lista = R.L.map(lucCartao).join('');
+        }
+    }
+    const k = (on, act, n, rot, cls) => `<button type="button" class="gd-bq-k ${cls}${on ? ' on' : ''}" data-gd="${act}" aria-pressed="${on}"><b>${n}</b><small>${rot}</small></button>`;
+    st.innerHTML = `<div class="gd-bq-st">${k(LUC.ativo, 'luc-lucro', nLuc == null ? '…' : nLuc, 'lucro acima de R$ ' + LUC_MIN, 'luc')}${k(PEND.so, 'pend-ver', nPend, 'sem detalhamento', 'pend')}</div>`
+        + (msg ? `<div class="gd-luc-s nada">${msg}</div>` : '');
+    av.textContent = aviso; res.innerHTML = lista;
+    hist.classList.toggle('gd-busca', LUC.ativo && !R.falha);   // com o filtro de lucro ligado, a lista comum sai de cena (a barra de busca continua)
 }
 
 function lucMontar() {
     const hist = GO && GO.querySelector('#gdHist'), caixa = hist && hist.querySelector('#bookipSearchContainer'); if (!caixa) return;
-    if (!LUC.iniciado) {                                         // primeira vez nesta abertura: guarda as datas da Garantia comum e começa em "Este mês"
+    if (!LUC.iniciado) {                                         // primeira vez nesta abertura: guarda as datas da Garantia comum e abre sem período (lista inteira, da mais recente)
         const c = lucInp(); LUC.datasAntes = [c.de ? c.de.value : '', c.ate ? c.ate.value : '']; LUC.iniciado = true;
-        lucAplicaPeriodo('mes');
+        if (c.de && c.ate && (c.de.value || c.ate.value)) { c.de.value = ''; c.ate.value = ''; c.ate.dispatchEvent(new Event('change')); }
     }
-    if (!caixa.querySelector('#gdBusca')) caixa.insertAdjacentHTML('beforeend', `<div id="gdBusca">
-        <div class="gd-bq-f"><div class="gd-bq-c" id="gdBqPer"><button type="button" data-gd="luc-per" aria-haspopup="dialog">${ico('cal')}<span></span>${ico('down')}</button></div>
-        <div class="gd-bq-c" id="gdBqLuc"><button type="button" data-gd="luc-luc" aria-haspopup="dialog">${ico('trend')}<span>Lucro</span>${ico('down')}</button><button type="button" class="gd-bq-x" data-gd="luc-limpa" aria-label="Tirar o filtro de lucro" hidden>${ico('x')}</button></div></div>
-        <div id="gdBqSt"></div><div id="gdPend"></div><p class="gd-luc-w" id="gdLucAv"></p></div>`);
+    if (!caixa.querySelector('#gdBusca')) caixa.insertAdjacentHTML('beforeend', '<div id="gdBusca"><div id="gdBqSt"></div><p class="gd-luc-w" id="gdLucAv"></p></div>');
     if (!hist.querySelector('#gdLucRes')) caixa.insertAdjacentElement('afterend', Object.assign(document.createElement('div'), { id: 'gdLucRes', className: 'gd-luc-r' }));
     lucPintar(); lucCarregar(false);
 }
@@ -2049,14 +2005,19 @@ function lucSair() {
     const c = lucInp(); if (LUC.datasAntes && c.de && c.ate) { c.de.value = LUC.datasAntes[0]; c.ate.value = LUC.datasAntes[1]; }
     const b = document.getElementById('gdBusca'); if (b) b.remove();
     Object.assign(LUC, lucZero()); LUC.seq++;
-    PEND.so = false; PEND.cont = null; PEND.sig = ''; window._ctwGdPend = null;
+    PEND.so = false; PEND.cont = null; PEND.sig = ''; PEND.todos = []; window._ctwGdPend = null;
 }
 
 function lucClique(a, b) {
-    if (a === 'luc-per') return lucSheetAbrir('per');
-    if (a === 'luc-luc') return lucSheetAbrir('luc');
-    if (a === 'luc-limpa') { LUC.val = ''; LUC.modo = 'mais'; LUC.aberto = null; }
-    else if (a === 'pend-ver' || a === 'pend-limpa') { PEND.so = a === 'pend-ver' && !PEND.so; if (window.ctwHistRefiltrar) window.ctwHistRefiltrar(); return; }   // a lista refeita avisa (ctw-hist-filtrado) e a barra se repinta
+    if (a === 'pend-ver') {                                      // "sem detalhamento": a lista fica só com elas (o contador de lucro desliga)
+        PEND.so = !PEND.so; if (PEND.so) { LUC.ativo = false; LUC.aberto = null; }
+        if (window.ctwHistRefiltrar) window.ctwHistRefiltrar();  // a lista refeita avisa (ctw-hist-filtrado) e a barra se repinta
+        return;
+    }
+    if (a === 'luc-lucro') {
+        LUC.ativo = !LUC.ativo; LUC.aberto = null;
+        if (LUC.ativo && PEND.so) { PEND.so = false; if (window.ctwHistRefiltrar) window.ctwHistRefiltrar(); }
+    }
     else if (a === 'luc-abrir') LUC.aberto = LUC.aberto === b.dataset.id ? null : b.dataset.id;
     else {
         const x = (lucBase() || []).find(y => y.id === b.dataset.id); if (!x || !x.rec) return;
@@ -2064,61 +2025,6 @@ function lucClique(a, b) {
         if (a === 'luc-copiar') { copiar(resumoTexto(paraResultado(x.rec))).then(ok => { b.textContent = ok ? 'Copiado ✓' : 'Não consegui copiar'; }); return; }
         return;
     }
-    lucPintar();
-}
-
-// Folhas de baixo: Período (atalhos + De/Até) e Lucro (Mais de / Menos de / Prejuízo + valor). Tudo vale na hora; "Ver N garantias" só fecha.
-function lucSheetAbrir(k) {
-    const w = gdSheet(''), s = w.querySelector('.ui-sheet'); w.dataset.k = k;
-    if (k === 'per') {
-        const { de, ate } = lucInp();
-        s.innerHTML = `<div class="ui-grab"></div><div class="ui-sheet-title">Período</div>
-            <div class="gd-chs">${Object.keys(LUC_PERNOME).map(n => gdChip('lp', n, LUC_PERNOME[n][0], LUC.per === n)).join('')}</div>
-            <div class="gd-bs-d"><label class="gd-lab" for="gdPerDe">De<input class="gd-in" id="gdPerDe" type="date" max="${gdHoje()}" value="${esc(de ? de.value : '')}"></label><label class="gd-lab" for="gdPerAte">Até<input class="gd-in" id="gdPerAte" type="date" max="${gdHoje()}" value="${esc(ate ? ate.value : '')}"></label></div>
-            <p class="gd-msg">Os dois dias entram na conta. Só o “De” vale a partir dele; só o “Até”, até ele.</p>
-            <p class="gd-bs-l" id="gdBsLive" role="status"></p><button class="gd-go" type="button" data-gd="shx" id="gdBsGo">Ver garantias</button>`;
-    } else {
-        s.innerHTML = `<div class="ui-grab"></div><div class="ui-sheet-head"><div class="ui-sheet-title">Lucro da venda</div><button class="gd-bs-z" type="button" data-gd="lz">Limpar</button></div>
-            <div class="gd-seg" role="group" aria-label="Tipo de filtro">${[['mais', 'Mais de'], ['menos', 'Menos de'], ['prej', 'Prejuízo']].map(m => `<button type="button" data-gd="lm" data-v="${m[0]}" class="${LUC.modo === m[0] ? 'on' : ''}" aria-pressed="${LUC.modo === m[0]}">${m[1]}</button>`).join('')}</div>
-            <label class="gd-lab" for="gdLucVal">Valor<span class="gd-bs-v"><i>R$</i><input class="gd-in" id="gdLucVal" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(LUC.val)}"></span></label>
-            <div class="gd-chs">${LUC_RAPIDO.map(v => gdChip('lq', v, '+' + v, LUC.val === v)).join('')}</div>
-            <p class="gd-bs-l" id="gdBsLive" role="status"></p><button class="gd-go" type="button" data-gd="shx" id="gdBsGo">Ver garantias</button>`;
-    }
-    lucPintar();
-}
-// Atualiza só o que muda (frase, botão, destaques) sem refazer os campos: o teclado não fecha enquanto se digita
-function lucSheetAtualiza(w, R, P) {
-    const live = w.querySelector('#gdBsLive'), go = w.querySelector('#gdBsGo'); if (!live || !go) return;
-    const per = w.dataset.k === 'per', tot = R.total;
-    let txt = '', n = tot;
-    if (per) txt = tot == null ? '' : `<b>${lucPlural(tot, 'garantia', 'garantias')}</b> ${P.frase}.`;
-    else if (R.erro) txt = 'Não entendi esse valor. Use por exemplo 80 ou 120,50.';
-    else if (R.falha) txt = 'Não consegui ler os registros agora.';
-    else if (R.carregando) txt = 'Procurando…';
-    else if (R.L) { n = R.L.length; txt = `<b>${n}</b> de <b>${tot}</b> ${tot === 1 ? 'garantia' : 'garantias'} ${P.frase} ${n === 1 ? 'tem' : 'têm'} ${lucCrit(R.r)}.`; }
-    else txt = 'Digite o valor para filtrar por lucro.';
-    live.innerHTML = txt; go.textContent = n == null || R.carregando || R.erro ? 'Ver garantias' : 'Ver ' + lucPlural(n, 'garantia', 'garantias');
-    w.querySelectorAll('[data-gd="lp"]').forEach(b => { const on = LUC.per === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-    w.querySelectorAll('[data-gd="lm"]').forEach(b => { const on = LUC.modo === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-    w.querySelectorAll('[data-gd="lq"]').forEach(b => { const on = LUC.val === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-}
-function lucSheetEvento(e) {
-    const w = e.currentTarget, t = e.target;
-    if (e.type === 'input') {
-        if (t.id === 'gdPerDe' || t.id === 'gdPerAte') lucAplicaPeriodo('', w.querySelector('#gdPerDe').value, w.querySelector('#gdPerAte').value);
-        else if (t.id === 'gdLucVal') { LUC.val = t.value; LUC.aberto = null; }
-        else return;
-        return lucPintar();
-    }
-    if (e.type !== 'click') return;
-    const b = t.closest('[data-gd]'); if (!b) return;
-    const a = b.dataset.gd, v = b.dataset.v;
-    if (a === 'shx') return gdSheetFechar();
-    if (a === 'lp') { lucAplicaPeriodo(v); const c = lucInp(); w.querySelector('#gdPerDe').value = c.de.value; w.querySelector('#gdPerAte').value = c.ate.value; }
-    else if (a === 'lm') { LUC.modo = v; LUC.aberto = null; }
-    else if (a === 'lq') { LUC.val = v; LUC.aberto = null; w.querySelector('#gdLucVal').value = v; }
-    else if (a === 'lz') { LUC.val = ''; LUC.modo = 'mais'; LUC.aberto = null; w.querySelectorAll('[data-gd="lm"]').forEach(x => x.classList.toggle('on', x.dataset.v === 'mais')); w.querySelector('#gdLucVal').value = ''; }
-    else return;
     lucPintar();
 }
 

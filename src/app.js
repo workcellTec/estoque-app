@@ -734,7 +734,7 @@ window.ctwHistoricoNoGd = function(host, fim) {
         Object.values(marcas).forEach(m => m.remove());
         const emHistorico = !!document.getElementById('bookipModeToggle')?.checked;      // a Garantia estava em Histórico ou em Novo?
         [busca, lista, barra].forEach(el => el && el.classList.toggle('hidden', !emHistorico));
-        ctwPintarFiltroPerfil(filtroAntes);                // o filtro volta a ser o que a Garantia tinha antes (a Detalhada abre em "Meus arquivos")
+        ctwPintarFiltroPerfil(filtroAntes);                // o filtro volta a ser o que a Garantia tinha antes (a Detalhada abre em "Todas")
         if (emHistorico) window.ctwCarregarHistorico?.(); else ctwDesligarListenerHistorico();       // redesenha sem o líquido / para de ouvir o que ninguém vê
         return;
     }
@@ -747,7 +747,7 @@ window.ctwHistoricoNoGd = function(host, fim) {
     if (ctwEhOrcamento()) ctwTrocarModoDoc('garantia');                              // a Detalhada é sempre Garantia
     _gdHist = { marcas: {}, nos: {}, filtroAntes: window.activeProfileFilter || 'todos' };
     CTW_HIST_IDS.forEach(id => { const el = no(id); if (!el || !el.parentNode) return; const m = document.createComment('gd-' + id); el.parentNode.insertBefore(m, el); _gdHist.marcas[id] = m; _gdHist.nos[id] = el; host.appendChild(el); el.classList.remove('hidden'); });
-    ctwPintarFiltroPerfil(_gdFiltroEscolhido || currentUserProfile || 'todos');   // abre nos arquivos do perfil (sem perfil escolhido, em Todos); se a pessoa já trocou nesta abertura, mantém
+    ctwPintarFiltroPerfil(_gdFiltroEscolhido || 'todos');   // abre em Todas; se a pessoa já trocou para "Só as minhas" nesta abertura, mantém
     window.ctwCarregarHistorico?.();                   // se a barra de filtros ainda não existe, nasce aqui, antes da busca
     _gdHist.nos.filterBarProfiles = no('filterBarProfiles');
 };
@@ -8052,24 +8052,12 @@ function loadBookipHistory() {
             const clsMeus = filtroAtual !== 'todos' ? 'btn-light active fw-bold' : 'btn-outline-light';
 
             const filterHTML = `
-<div id="filterBarProfiles" class="d-flex flex-wrap gap-2 mb-3 overflow-auto pb-2 align-items-center justify-content-between">
-
-    <div class="d-flex gap-2">
-        <button class="btn btn-sm ${clsTodos} filter-profile-btn" onclick="filtrarHistoricoPorPerfil('todos', this)" style="border-radius: 20px; padding: 5px 15px;">Todos</button>
-        <button class="btn btn-sm ${clsMeus} filter-profile-btn" onclick="filtrarHistoricoPorPerfil('MEUS_ARQUIVOS_DINAMICO', this)" style="border-radius: 20px; padding: 5px 15px;">
-            <i class="bi bi-person-fill me-1"></i> Meus Arquivos
-        </button>
+<div id="filterBarProfiles" class="ctw-hfiltros">
+    <div class="ctw-hseg" role="group" aria-label="Quem fez">
+        <button class="btn btn-sm ${clsTodos} filter-profile-btn" onclick="filtrarHistoricoPorPerfil('todos', this)">Todas</button>
+        <button class="btn btn-sm ${clsMeus} filter-profile-btn" onclick="filtrarHistoricoPorPerfil('MEUS_ARQUIVOS_DINAMICO', this)">Só as minhas</button>
     </div>
-    
-    <button class="btn btn-sm btn-outline-danger" onclick="abrirLixeiraModal()" style="border-radius: 20px; padding: 5px 15px;" title="Ver Lixeira">
-        <i class="bi bi-trash"></i> Lixeira
-    </button>
-
-    <div class="d-flex gap-2 align-items-center w-100 ctw-filtro-email">
-        <span class="text-secondary" style="font-size: 0.7rem; letter-spacing: 0.8px;">E-MAIL</span>
-        ${[['todos', 'Todos'], ['nao', 'Não enviados'], ['sim', 'Enviados']].map(([v, t]) => `<button class="btn btn-sm ${(window.activeEmailFilter || 'todos') === v ? 'btn-light active fw-bold' : 'btn-outline-light'} filter-email-btn" onclick="filtrarHistoricoPorEmail('${v}', this)" style="border-radius: 20px; padding: 3px 12px; font-size: 0.8rem;">${t}</button>`).join('')}
-    </div>
-
+    <button type="button" class="ctw-hlix" onclick="abrirLixeiraModal()" aria-label="Ver lixeira" title="Ver Lixeira"><i class="bi bi-trash"></i></button>
 </div>`;
 
 
@@ -8140,19 +8128,67 @@ function loadBookipHistory() {
 
     });
 
+    // --- CALENDÁRIO ÚNICO DO PERÍODO ---
+    // Um só calendário: o primeiro toque marca o dia inicial (e já vale como "só esse dia"), o segundo marca o final.
+    // Os campos De/Até continuam sendo a fonte da data (a lista e a Garantia detalhada leem eles); ficam escondidos.
+    const CAL_MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+    const _cal = { y: 0, m: 0, fase: 'ini' };            // fase 'fim' = o próximo toque escolhe o dia final
+    const calIso = (y, m, d) => y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    const calFmt = (i) => i.slice(8) + '/' + i.slice(5, 7);
+    function ctwCalHistAbrir() {
+        const de = document.getElementById('bookipDateFrom'), v = (de && de.value) || ctwHojeISO();
+        _cal.y = +v.slice(0, 4); _cal.m = +v.slice(5, 7) - 1;
+        const box = document.getElementById('bookipCal');
+        if (box && !box._calLigado) {
+            box._calLigado = true;
+            box.addEventListener('click', ctwCalHistClique);
+        }
+        ctwCalHistRender();
+    }
+    function ctwCalHistRender() {
+        const box = document.getElementById('bookipCal'); if (!box) return;
+        const de = document.getElementById('bookipDateFrom').value, ate = document.getElementById('bookipDateTo').value, hoje = ctwHojeISO();
+        const inicio = new Date(_cal.y, _cal.m, 1).getDay(), dias = new Date(_cal.y, _cal.m + 1, 0).getDate();
+        const mesFut = calIso(_cal.y, _cal.m, 1) >= hoje.slice(0, 8) + '01';
+        let cel = '';
+        for (let k = 0; k < inicio; k++) cel += '<span></span>';
+        for (let d = 1; d <= dias; d++) {
+            const i = calIso(_cal.y, _cal.m, d), ponta = i === de || i === (ate || de), dentro = de && ate && i > de && i < ate;
+            cel += `<button type="button" class="ctw-cal-d${ponta ? ' on' : dentro ? ' in' : ''}" data-d="${i}"${i > hoje ? ' disabled' : ''}>${d}</button>`;
+        }
+        const faixa = !de ? 'Toque no dia inicial' : _cal.fase === 'fim' ? 'Início ' + calFmt(de) + ' · toque no dia final' : (de === ate ? calFmt(de) : calFmt(de) + ' a ' + calFmt(ate));
+        box.innerHTML = `<div class="ctw-cal-h"><button type="button" data-nav="-1" aria-label="Mês anterior">‹</button><b>${CAL_MESES[_cal.m]} ${_cal.y}</b><button type="button" data-nav="1" aria-label="Próximo mês"${mesFut ? ' disabled' : ''}>›</button></div>
+            <div class="ctw-cal-g">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(w => `<i>${w}</i>`).join('')}${cel}</div>
+            <p class="ctw-cal-f">${faixa}</p>
+            <div class="ctw-cal-a"><button type="button" class="btn btn-sm btn-outline-secondary" data-cal="limpa">Todas as datas</button><button type="button" class="btn btn-sm btn-primary" data-cal="ok">Aplicar</button></div>`;
+    }
+    function ctwCalHistClique(e) {
+        const b = e.target.closest('button'); if (!b || b.disabled) return;
+        const de = document.getElementById('bookipDateFrom'), ate = document.getElementById('bookipDateTo');
+        if (b.dataset.nav) { const t = _cal.y * 12 + _cal.m + +b.dataset.nav; _cal.y = Math.floor(t / 12); _cal.m = t % 12; return ctwCalHistRender(); }
+        if (b.dataset.cal === 'ok') return document.getElementById('bookipDatePanel').classList.add('hidden');
+        if (b.dataset.cal === 'limpa') { de.value = ''; ate.value = ''; _cal.fase = 'ini'; }
+        else if (b.dataset.d) {
+            const i = b.dataset.d;
+            if (_cal.fase === 'fim' && de.value) { if (i < de.value) { ate.value = de.value; de.value = i; } else ate.value = i; _cal.fase = 'ini'; }
+            else { de.value = i; ate.value = i; _cal.fase = 'fim'; }
+        } else return;
+        ate.dispatchEvent(new Event('change'));            // refaz a lista (e a contagem da Garantia detalhada)
+        ctwCalHistRender();
+    }
+
     // --- FUNÇÕES INTERNAS DE FILTRO ---
     function configurarFiltros() {
         window.ctwHistRefiltrar = aplicarFiltrosCombinados;           // a Garantia detalhada refaz a lista quando o filtro dela muda
         const searchInput = document.getElementById('bookipHistorySearch');
         const de = document.getElementById('bookipDateFrom'), ate = document.getElementById('bookipDateTo');
-        const painel = document.getElementById('bookipDatePanel'), limpar = document.getElementById('bookipDateClear');
+        const painel = document.getElementById('bookipDatePanel');
         const iconDisplay = document.getElementById('calendarIconDisplay');
 
         if (searchInput) searchInput.oninput = aplicarFiltrosCombinados;
         [de, ate].forEach(el => { if (el) { el.max = ctwHojeISO(); el.onchange = aplicarFiltrosCombinados; } });
-        if (limpar) limpar.onclick = () => { if (de) de.value = ''; if (ate) ate.value = ''; aplicarFiltrosCombinados(); };
         if (iconDisplay && iconDisplay.parentElement && painel) {
-            iconDisplay.parentElement.onclick = () => painel.classList.toggle('hidden');   // o calendário abre/fecha o "De / Até"
+            iconDisplay.parentElement.onclick = () => { painel.classList.toggle('hidden'); if (!painel.classList.contains('hidden')) ctwCalHistAbrir(); };   // o calendário abre/fecha
         }
     }
 
@@ -8218,14 +8254,8 @@ function loadBookipHistory() {
                 matchPerfil = item.criadoPor === window.activeProfileFilter;
             }
 
-            // Filtro de e-mail (Todos / Não enviados / Enviados); na Garantia detalhada não vale
-            let matchEmailEnvio = true;
-            if (window.activeEmailFilter && window.activeEmailFilter !== 'todos' && !(window.ctwGdHistAtivo && window.ctwGdHistAtivo())) {
-                matchEmailEnvio = window.activeEmailFilter === 'sim' ? item.statusEnvio === true : item.statusEnvio !== true;
-            }
-
-            // Retorna apenas se TUDO for verdadeiro (Texto E Data E Perfil E E-mail)
-            return matchTexto && matchData && matchPerfil && matchEmailEnvio;
+            // Retorna apenas se TUDO for verdadeiro (Texto E Data E Perfil)
+            return matchTexto && matchData && matchPerfil;
         });
 
         // Garantia detalhada (dev): garantias com pagamento detalhado por informar sobem para o começo (ou ficam só elas, se a pessoa pediu)
@@ -8362,7 +8392,7 @@ function loadBookipHistory() {
             
             // A Borda Esquerda é quem manda no Status (Semáforo)
             const pendRot = mapaPend && mapaPend.get(item.id);
-            const styleCard = `border-left: 6px solid ${corStatus}; background-color: ${fundoCard};${pendRot ? ' border-top-color: var(--chapa-warn-bd); border-right-color: var(--chapa-warn-bd); border-bottom-color: var(--chapa-warn-bd);' : ''}`;
+            const styleCard = `border-left: 6px solid ${corStatus}; background-color: ${fundoCard};`;
             
             // Botões
             const classBtnEnvio = foiEnviado ? 'ctw-env-ok' : 'btn-warning';
@@ -12219,17 +12249,6 @@ document.addEventListener('click', function(e) {
         console.log("Lixeira de impressão esvaziada!");
     }
 });
-// Filtro do histórico por e-mail: 'todos' | 'nao' (não enviados) | 'sim' (enviados)
-window.filtrarHistoricoPorEmail = function(valor, btn) {
-    window.activeEmailFilter = (valor === 'nao' || valor === 'sim') ? valor : 'todos';
-    document.querySelectorAll('.filter-email-btn').forEach(b => {
-        b.classList.remove('btn-light', 'active', 'fw-bold');
-        b.classList.add('btn-outline-light');
-    });
-    if (btn) { btn.classList.remove('btn-outline-light'); btn.classList.add('btn-light', 'active', 'fw-bold'); }
-    document.getElementById('bookipHistorySearch')?.dispatchEvent(new Event('input'));   // refaz a lista com o filtro novo
-};
-
 // ============================================================
 // 🔍 FUNÇÃO DE CLIQUE NO FILTRO (Adicione ao final do app.js)
 // ============================================================
