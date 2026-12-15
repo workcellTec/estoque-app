@@ -747,7 +747,7 @@ window.ctwHistoricoNoGd = function(host, fim) {
     if (ctwEhOrcamento()) ctwTrocarModoDoc('garantia');                              // a Detalhada é sempre Garantia
     _gdHist = { marcas: {}, nos: {}, filtroAntes: window.activeProfileFilter || 'todos' };
     CTW_HIST_IDS.forEach(id => { const el = no(id); if (!el || !el.parentNode) return; const m = document.createComment('gd-' + id); el.parentNode.insertBefore(m, el); _gdHist.marcas[id] = m; _gdHist.nos[id] = el; host.appendChild(el); el.classList.remove('hidden'); });
-    ctwPintarFiltroPerfil(_gdFiltroEscolhido || 'todos');   // abre em Todas; se a pessoa já trocou para "Só as minhas" nesta abertura, mantém
+    ctwPintarFiltroPerfil(_gdFiltroEscolhido || currentUserProfile || 'todos');   // abre em "Só as minhas"; se a pessoa já trocou para Todas nesta abertura, mantém
     window.ctwCarregarHistorico?.();                   // se a barra de filtros ainda não existe, nasce aqui, antes da busca
     _gdHist.nos.filterBarProfiles = no('filterBarProfiles');
 };
@@ -755,7 +755,7 @@ window.ctwHistoricoNoGd = function(host, fim) {
 function ctwPintarFiltroPerfil(filtro) {
     window.activeProfileFilter = filtro || 'todos';
     const [todos, meus] = document.querySelectorAll('#filterBarProfiles .filter-profile-btn'), meusAtivo = window.activeProfileFilter !== 'todos';
-    [[todos, !meusAtivo], [meus, meusAtivo]].forEach(([b, on]) => { if (!b) return; b.classList.toggle('btn-light', on); b.classList.toggle('active', on); b.classList.toggle('fw-bold', on); b.classList.toggle('btn-outline-light', !on); });
+    [[todos, !meusAtivo], [meus, meusAtivo]].forEach(([b, on]) => { if (b) b.classList.toggle('on', on); });
 }
 
 // ============================================================
@@ -8048,14 +8048,14 @@ function loadBookipHistory() {
         if (!document.getElementById('filterBarProfiles')) {
             // Define qual botão começa aceso
             const filtroAtual = window.activeProfileFilter || 'todos';
-            const clsTodos = filtroAtual === 'todos' ? 'btn-light active fw-bold' : 'btn-outline-light';
-            const clsMeus = filtroAtual !== 'todos' ? 'btn-light active fw-bold' : 'btn-outline-light';
+            const clsTodos = filtroAtual === 'todos' ? ' on' : '';
+            const clsMeus = filtroAtual !== 'todos' ? ' on' : '';
 
             const filterHTML = `
 <div id="filterBarProfiles" class="ctw-hfiltros">
     <div class="ctw-hseg" role="group" aria-label="Quem fez">
-        <button class="btn btn-sm ${clsTodos} filter-profile-btn" onclick="filtrarHistoricoPorPerfil('todos', this)">Todas</button>
-        <button class="btn btn-sm ${clsMeus} filter-profile-btn" onclick="filtrarHistoricoPorPerfil('MEUS_ARQUIVOS_DINAMICO', this)">Só as minhas</button>
+        <button type="button" class="filter-profile-btn${clsTodos}" onclick="filtrarHistoricoPorPerfil('todos', this)">Todas</button>
+        <button type="button" class="filter-profile-btn${clsMeus}" onclick="filtrarHistoricoPorPerfil('MEUS_ARQUIVOS_DINAMICO', this)">Só as minhas</button>
     </div>
     <button type="button" class="ctw-hlix" onclick="abrirLixeiraModal()" aria-label="Ver lixeira" title="Ver Lixeira"><i class="bi bi-trash"></i></button>
 </div>`;
@@ -12267,15 +12267,8 @@ window.filtrarHistoricoPorPerfil = function(perfil, btn) {
     }
 
     // 2. Atualiza visual dos botões (Pinta o ativo de branco)
-    document.querySelectorAll('.filter-profile-btn').forEach(b => {
-        b.classList.remove('btn-light', 'active', 'fw-bold');
-        b.classList.add('btn-outline-light');
-    });
-    
-    if(btn) {
-        btn.classList.remove('btn-outline-light');
-        btn.classList.add('btn-light', 'active', 'fw-bold');
-    }
+    document.querySelectorAll('.filter-profile-btn').forEach(b => b.classList.remove('on'));
+    if (btn) btn.classList.add('on');
 
     // 3. Força a atualização da lista (Chama a função que já existe no seu código)
     // Disparar um evento no campo de busca obriga o filtro a rodar de novo
