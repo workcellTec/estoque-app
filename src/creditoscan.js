@@ -5813,8 +5813,6 @@
 
         h += cartaoTelefone(job);
 
-        // Vendedor: volta ao pedido de produtos (pedir outro aparelho)
-        if (!reprov && restrito() && _ped[job.fbKey || (job.uid ? fbKeyDe(job.uid) : '')]) h += '<button type="button" class="cs-g-addbtn" data-act="ped-res">Ver pedido de produtos</button>';
         // Calcular aparelho (recolhido)
         if (!reprov) {
             var cc = job.calc;
@@ -6073,7 +6071,6 @@
         else if (a === 'ap-copy') copiarTexto(apMensagemAtual(job), b);
         else if (a === 'ap-wpp') apAbrirWpp(job);
         else if (a === 'ap-cfg') abrirConfig('ap');
-        else if (a === 'ped-res') pedAbrir(job.fbKey || (job.uid ? fbKeyDe(job.uid) : ''), pedMetaDados(job));
         else if (a === 'calc-go') calcular();
         else if (a === 'cat-pick') escolherDoCatalogo(job, b.getAttribute('data-id'));
         else if (a === 'acr-toggle') alternarAcrescimo(job);
@@ -7516,16 +7513,10 @@
         return '<button type="button" class="cs-card cs-pronta" data-act="' + o.act + '" ' + o.attr + '>' + info +
             (nova ? '<span class="cs-tag-nova">Nova</span>' : '<i class="bi bi-chevron-right cs-chev"></i>') + '</button>';
     }
-    // Todos os produtos foram liberados pela propria lista (ninguem do gestor envolvido)
-    function pedTudoAutomatico(p) {
-        var prods = pedAtivo(p) ? pedProdutos(p) : [];
-        return prods.length > 0 && prods.every(function (x) { return x.estado === 'liberado' && x.origem === 'lista'; });
-    }
     function pedInterceptar(job) {
         var dono = job.usuario || '';
         if (!ehDono(dono)) { avisar('Esta análise é de outro vendedor. Só o gestor vê o resultado dela.'); return true; }
         if (job.dados.reprovado) return false;
-        if (pedTudoAutomatico(_ped[job.fbKey || (job.uid ? fbKeyDe(job.uid) : '')])) return false;   // a lista aprovou tudo sozinha: abre o resultado completo
         job.visto = true; hojeMarcarVisto(job.fbKey); removerBanner(job.id);
         var kp = job.fbKey || (job.uid ? fbKeyDe(job.uid) : '');
         if (_ped[kp] && _ped[kp].fase === 'analisando') pedFinalizar(job);   // pedido que ficou preso (outro aparelho/sem rede): fecha agora
@@ -7540,6 +7531,22 @@
             '<button type="button" class="cs-btn cs-btn-sec cs-btn-sm" data-act="pp-add" data-ctx="' + ctx + '"><i class="bi bi-plus-lg"></i></button></div>' +
             '<div class="cs-pp-sug" id="cs_pp_sug_' + ctx + '"></div></div>';
     }
+    // Dev: o aparelho do pedido (lista ou digitado) casa com o catalogo pelo nome; esgotado = todo modelo que casa esta sem estoque no ultimo PDF
+    function ppSemEstoque(nome, seminovo) {
+        var sem = window.ctwSemEstoque, lista = window.products;
+        if (!(window.ctwEhDev && window.ctwEhDev()) || !sem || !sem.size || !Array.isArray(lista)) return false;
+        var ps = semAcentoBusca(nome).split(' ').filter(Boolean); if (!ps.length) return false;
+        var VAR = ['max', 'plus', 'mini', 'pro', 'ultra', 'fe'], achou = 0, todos = true;
+        lista.forEach(function (p) {
+            if (!p || !p.id || !p.nome) return;
+            var n = ' ' + semAcentoBusca(p.nome) + ' ';
+            for (var i = 0; i < ps.length; i++) if (n.indexOf(ps[i]) === -1) return;
+            if (seminovo && n.indexOf('seminovo') === -1) return;
+            for (var j = 0; j < VAR.length; j++) if (n.indexOf(' ' + VAR[j] + ' ') !== -1 && ps.indexOf(VAR[j]) === -1) return;
+            achou++; if (!sem.has(p.id)) todos = false;
+        });
+        return achou > 0 && todos;
+    }
     function ppTop(ctx) {
         var box = el('cs_pp_top_' + ctx); if (!box) return;
         var sel = _ppSel[ctx], jaTem = {}, h = '';
@@ -7548,14 +7555,15 @@
         if (sel.length) {
             h += '<div class="cs-pp-sel">' + sel.map(function (x, i) {
                 var sit = pedSituacao(x.nome, x.apId, renda), na = sit.st === 'lista';
-                return '<span class="cs-pp-tag' + (na ? '' : ' fora') + '"><span><b>' + esc(x.nome) + '</b><small>' + (na ? 'Na lista' : sit.st === 'renda' ? 'Pede renda a partir de ' + apRs(sit.min) + ' · vai para o gestor' : 'Fora da lista · vai para o gestor') + '</small></span>' +
+                var esg = ppSemEstoque(x.nome, !!x.apId);
+                return '<span class="cs-pp-tag' + (na ? '' : ' fora') + (esg ? ' esgotado' : '') + '"><span><b>' + esc(x.nome) + '</b><small>' + (esg ? 'Sem estoque · ' : '') + (na ? 'Na lista' : sit.st === 'renda' ? 'Pede renda a partir de ' + apRs(sit.min) + ' · vai para o gestor' : 'Fora da lista · vai para o gestor') + '</small></span>' +
                     '<button type="button" data-act="pp-del" data-ctx="' + ctx + '" data-i="' + i + '" aria-label="Tirar"><i class="bi bi-x-lg"></i></button></span>';
             }).join('') + '</div>';
         }
         var lib = (_aps || []).filter(function (a) { return a.ativo && !jaTem[pedNorm(a.nome)]; });
         if (lib.length) {
             h += '<div class="cs-pp-lab">iPhones seminovos · escolha um ou mais</div><div class="cs-pp-chips">' + lib.map(function (a) {
-                return '<button type="button" class="cs-pp-chip" data-act="pp-chip" data-ctx="' + ctx + '" data-id="' + esc(a.id) + '">+ ' + esc(a.nome) + '</button>';
+                return '<button type="button" class="cs-pp-chip' + (ppSemEstoque(a.nome, true) ? ' esgotado' : '') + '" data-act="pp-chip" data-ctx="' + ctx + '" data-id="' + esc(a.id) + '">+ ' + esc(a.nome) + '</button>';
             }).join('') + '</div>';
         }
         box.innerHTML = h;
@@ -7689,7 +7697,7 @@
         if (p && p.fase === 'ativo' && p.nota != null) {
             var nt = Number(p.nota) || 0, corV = nt >= 60 ? 'ok' : nt > NOTA_REPROVA ? 'warn' : 'bad', fx = { FORTE: 'Forte', MEDIO: 'Médio', FRACO: 'Fraco' }[riscoPorNota(nt).risco];
             h += '<div class="cs-card cs-g-sum"><div class="cs-g-sum-n"><div><span>Nota</span><b class="' + corV + '">' + nt + '</b></div><div class="w"><span>Perfil</span><b>' + fx + '</b></div></div>' +
-                (p.resumo ? '<span class="cs-g-note">' + esc(p.resumo) + '</span>' : '') + '</div>';
+                (nt > NOTA_REPROVA ? '<span class="cs-g-note"><b>Aprovado — pode vender</b></span>' : '') + (p.resumo ? '<span class="cs-g-note">' + esc(p.resumo) + '</span>' : '') + '</div>';
         }
         if (p && p.fase === 'analisando') {
             h += '<div class="cs-g-banner warn"><i class="bi bi-hourglass-split"></i><div><b>Analisando</b><span>Os produtos entram na avaliação assim que a análise terminar.</span></div></div>';
