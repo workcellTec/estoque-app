@@ -7542,13 +7542,17 @@
     function ppSemEstoque(nome, seminovo) {
         var sem = window.ctwSemEstoque, lista = window.products;
         if (!(window.ctwEhDev && window.ctwEhDev()) || !sem || !sem.size || !Array.isArray(lista)) return false;
-        var ps = semAcentoBusca(nome).split(' ').filter(Boolean); if (!ps.length) return false;
+        // "SEMI-NOVO", "semi novo" e "256 GB" / "256gb" viram a mesma coisa nos dois lados; "de" nao conta
+        var nm = function (t) {
+            return ' ' + semAcentoBusca(t).replace(/semi[\s-]?novo/g, 'seminovo').replace(/(\d+)\s*gb\b/g, '$1gb').replace(/[^a-z0-9]+/g, ' ').replace(/ de /g, ' ').trim() + ' ';
+        };
+        var ps = nm(nome).trim().split(' ').filter(Boolean); if (!ps.length) return false;
         var VAR = ['max', 'plus', 'mini', 'pro', 'ultra', 'fe'], achou = 0, todos = true;
         lista.forEach(function (p) {
             if (!p || !p.id || !p.nome) return;
-            var n = ' ' + semAcentoBusca(p.nome) + ' ';
-            for (var i = 0; i < ps.length; i++) if (n.indexOf(ps[i]) === -1) return;
-            if (seminovo && n.indexOf('seminovo') === -1) return;
+            var n = nm(p.nome);
+            for (var i = 0; i < ps.length; i++) if (n.indexOf(' ' + ps[i] + ' ') === -1) return;
+            if (seminovo && n.indexOf(' seminovo ') === -1) return;
             for (var j = 0; j < VAR.length; j++) if (n.indexOf(' ' + VAR[j] + ' ') !== -1 && ps.indexOf(VAR[j]) === -1) return;
             achou++; if (!sem.has(p.id)) todos = false;
         });
