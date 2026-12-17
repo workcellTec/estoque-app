@@ -7876,9 +7876,15 @@
     }
 
     // ── Mensagem de WhatsApp com o que ja esta aprovado (lista + gestor) ──
+    // Analise sem pedido ("Ver o que aprova"): a lista e o que a renda libera (sem os esgotados, quando o dev sabe quais sao)
+    function pedLiberados(renda) {
+        return (_aps || []).filter(function (a) { return a.ativo && pedSituacao(a.nome, a.id, renda).st === 'lista' && !ppSemEstoque(a.nome); })
+            .sort(function (x, y) { return (Number(x.entrada) || 0) - (Number(y.entrada) || 0); });
+    }
     function pedMensagem(p) {
-        var ok = pedAprovados(p); if (!ok.length) return '';
-        var nome = apPrimeiroNome(p.nome), todos = ok.every(function (x) { return apEhIphone(x.nome); });
+        var lib = !p && _pedMeta && _pedMeta.renda > 0 && _pedMeta.nota != null && Number(_pedMeta.nota) > NOTA_REPROVA ? _pedMeta : null;
+        var ok = p ? pedAprovados(p) : lib ? pedLiberados(Number(lib.renda)) : []; if (!ok.length) return '';
+        var nome = apPrimeiroNome(p ? p.nome : lib.nome), todos = ok.every(function (x) { return apEhIphone(x.nome); });
         var blocos = ok.map(function (x) {
             return apEmoji(x.nome) + ' *' + x.nome + '*\n' +
                 '💰 Entrada de ' + R$(x.entrada) + ' à vista\n' +
@@ -7940,6 +7946,13 @@
         if (!h) return '<div class="cs-card cs-g-lib"><div class="cs-up-h"><i class="bi bi-info-circle"></i><b>Nenhum modelo da lista para essa renda</b></div><div class="cs-hint left">Peça um produto abaixo: ele vai para o gestor.</div></div>';
         return '<div class="cs-card cs-g-lib"><div class="cs-up-h"><i class="bi bi-check2-circle"></i><b>Liberados para essa renda</b></div><div class="cs-hint left">Renda considerada: ' + apRs(renda) + '</div>' + h + '</div>';
     }
+    function pedMsgCard(msg) {
+        if (!msg) return '';
+        return '<div class="cs-card cs-g-wpp"><span class="cs-lab">Mensagem para o cliente</span>' +
+            '<div class="cs-wpp-txt" style="cursor:default">' + blocoTexto(msg).replace(/\*([^*\n<]+)\*/g, '<b>$1</b>') + '</div>' +
+            '<div class="cs-ap-btns"><button type="button" class="cs-btn cs-btn-pri" data-act="ped-copy"><i class="bi bi-clipboard"></i> Copiar texto do WhatsApp</button>' +
+            '<button type="button" class="cs-btn cs-btn-ghost" data-act="ped-wpp"><i class="bi bi-whatsapp"></i> WhatsApp</button></div></div>';
+    }
     function pedHtmlVendedor(p) {
         var h = '', prods = p ? pedProdutos(p) : [], ag = p ? pedAguardando(p) : [];
         var lib = !p && _pedMeta && _pedMeta.renda > 0 && _pedMeta.nota != null && Number(_pedMeta.nota) > NOTA_REPROVA ? _pedMeta : null;
@@ -7949,7 +7962,7 @@
             h += '<div class="cs-card cs-g-sum"><div class="cs-g-sum-n"><div><span>Nota</span><b class="' + corV + '">' + nt + '</b></div><div class="w"><span>Perfil</span><b>' + fx + '</b></div></div>' +
                 (nt > NOTA_REPROVA ? '<span class="cs-g-note"><b>Aprovado — pode vender</b></span>' : '') + (src.resumo ? '<span class="cs-g-note">' + esc(src.resumo) + '</span>' : '') + '</div>';
         }
-        if (lib) h += pedLiberadosHtml(Number(lib.renda));
+        if (lib) h += pedMsgCard(pedMensagem(p)) + pedLiberadosHtml(Number(lib.renda));
         if (p && p.fase === 'analisando') {
             h += '<div class="cs-g-banner warn"><i class="bi bi-hourglass-split"></i><div><b>Analisando</b><span>Os produtos entram na avaliação assim que a análise terminar.</span></div></div>';
         } else if (ag.length) {
@@ -7971,13 +7984,8 @@
             } else { tag = pedTag('Analisando', 'warn'); corpo = '<span class="cs-g-note">Entra na avaliação quando a análise terminar.</span>'; }
             h += '<div class="cs-card cs-g-prod' + cls + '"><div class="cs-g-prod-h"><b>' + esc(x.nome) + '</b>' + tag + '</div>' + corpo + '</div>';
         });
-        var msg = p ? pedMensagem(p) : '';
-        if (msg) {
-            h += '<div class="cs-card cs-g-wpp"><span class="cs-lab">Mensagem para o cliente</span>' +
-                '<div class="cs-wpp-txt" style="cursor:default">' + blocoTexto(msg).replace(/\*([^*\n<]+)\*/g, '<b>$1</b>') + '</div>' +
-                '<div class="cs-ap-btns"><button type="button" class="cs-btn cs-btn-pri" data-act="ped-copy"><i class="bi bi-clipboard"></i> Copiar texto do WhatsApp</button>' +
-                '<button type="button" class="cs-btn cs-btn-ghost" data-act="ped-wpp"><i class="bi bi-whatsapp"></i> WhatsApp</button></div></div>';
-        }
+        var msg = pedMensagem(p);
+        if (msg && !lib) h += pedMsgCard(msg);
         if (!prods.length || _pedAddAberto) {
             h += '<div class="cs-card cs-g-add"><div class="cs-up-h"><i class="bi bi-phone"></i><b>' + (prods.length || lib ? 'Outro produto' : 'Qual produto o cliente quer?') + '</b></div>' +
                 '<div class="cs-hint left">Produto da lista responde sozinho. Os outros vão para o gestor.</div>' + ppHtml('p') +
@@ -8090,7 +8098,7 @@
             pedRemoverProduto(key, b.getAttribute('data-pid')).then(function () { pedRender(); }).catch(function () { avisar('Não consegui cancelar agora. Tente de novo.'); });
         }
         else if (a === 'ped-copy') copiarTexto(pedMensagem(p), b);
-        else if (a === 'ped-wpp') { var m = pedMensagem(p); if (m) window.open(linkWhatsapp(p.tel, m), '_blank'); }
+        else if (a === 'ped-wpp') { var m = pedMensagem(p); if (m) window.open(linkWhatsapp((p && p.tel) || (_pedMeta && _pedMeta.tel) || '', m), '_blank'); }
         else if (a === 'ped-dec') {
             var f = _pedForm[b.getAttribute('data-pid')]; if (!f) return;
             f.dec = b.getAttribute('data-v'); pedRender();
