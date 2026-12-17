@@ -749,7 +749,7 @@ async function aplicarQuantidades() {
 function cartaoQuantidades() {
     if (!S || !S.temQtd) return '';
     const { muda } = qResumo();
-    return `<button type="button" class="ps-resumo" data-act="quantidades"><span class="ps-num ${muda.length ? 'ps-c-amar' : 'ps-c-verde'}">${muda.length}</span><span class="ps-grow"><b>Conferir quantidades</b><span class="ps-sub">${muda.length ? 'Estoque do app diferente do PDF' : 'Estoque do app igual ao PDF'}</span></span></button>`;
+    return `<button type="button" class="ps-resumo ps-resumo-btn" data-act="quantidades"><span class="ps-num">${muda.length}</span><span class="ps-grow"><b>Conferir quantidades</b><span class="ps-sub">${muda.length ? 'Estoque do app diferente do PDF' : 'Estoque do app igual ao PDF'}</span></span><i class="bi bi-chevron-right"></i></button>`;
 }
 
 // ── Esgotados: o que está no catálogo e não veio no PDF → desativar no WhatsApp ──

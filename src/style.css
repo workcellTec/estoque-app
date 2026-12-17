@@ -4451,3 +4451,9 @@ button.gd-bq-k.on.pend { border-color: var(--status-warn); background: var(--cha
 
 html.ctw-dev .cs-pp-chip.esgotado{color:var(--status-bad);border-color:var(--status-bad)}
 html.ctw-dev .cs-pp-tag.esgotado b,html.ctw-dev .cs-pp-tag.esgotado small{color:var(--status-bad)}
+
+/* Conferir quantidades: botão verde de verdade (antes parecia um cartão de informação e passava batido) */
+button.ps-resumo.ps-resumo-btn { background: var(--primary-grad); border-color: transparent; color: var(--on-primary); }
+.ps-resumo-btn .ps-sub { color: var(--on-primary); opacity: .8; }
+.ps-resumo-btn .ps-num { background: rgba(0,0,0,.18); color: var(--on-primary); }
+.ps-resumo-btn > i { margin-left: auto; font-size: 18px; }
