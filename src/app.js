@@ -448,6 +448,8 @@ function setupTeamProfilesListener() {
 window.setProfileConfirmed = function(name) {
     currentUserProfile = name;
     localStorage.setItem('ctwUserProfile', name);
+    localStorage.setItem(CTW_LOGIN_LS, String(Date.now()));
+    window.ctwConferirSaidaDia();
     window.ctwAplicarDev();
     ctwTextosIniciar();
     if (window.ctwCSWidget) window.ctwCSWidget.publicar();   // widget do CreditoScan acompanha o perfil
@@ -480,47 +482,70 @@ window.setProfileConfirmed = function(name) {
 // ============================================================
 // 🚪 SAIR DO PERFIL — bloqueia app e exige novo login
 // ============================================================
+// Tira o perfil deste aparelho e abre o seletor obrigatório (pede a senha de novo para entrar)
+window.ctwSairDoPerfilAgora = function() {
+    // 1. Limpa o perfil salvo
+    currentUserProfile = '';
+    localStorage.removeItem('ctwUserProfile');
+    localStorage.removeItem(CTW_LOGIN_LS);
+    ctwTextosIniciar();
+    window.ctwAplicarDev();
+    if (window.ctwCSWidget) window.ctwCSWidget.publicar();   // widget do CreditoScan acompanha o perfil
+
+    // 2. Atualiza display
+    var displayMenu = document.getElementById('displayProfileName');
+    if (displayMenu) displayMenu.innerText = 'Visitante';
+    var sheetName = document.getElementById('ctwSheetProfileName');
+    if (sheetName) sheetName.innerText = 'Visitante';
+    var headName = document.getElementById('ctwTopHeaderName');
+    if (headName) headName.innerText = 'visitante';
+
+    // 3. Limpa avatar da tela
+    if (typeof window.ctwPintarAvatar === 'function') window.ctwPintarAvatar(null, 'Visitante');
+
+    // 4. Esconde o X do modal para forçar seleção e abre o seletor de perfil
+    setTimeout(function() {
+        var closeBtn = document.getElementById('profileModalCloseBtn');
+        if (closeBtn) closeBtn.style.display = 'none';
+        var modal = document.getElementById('profileSelectorModal');
+        if (modal) modal.classList.add('active');
+    }, 200);
+};
+
 window.sairDoPerfil = function() {
     if (typeof showCustomModal === 'function') {
         showCustomModal({
             message: 'Deseja sair do perfil atual?',
             confirmText: 'Sair',
             cancelText: 'Cancelar',
-            onConfirm: function() {
-                // 1. Limpa o perfil salvo
-                currentUserProfile = '';
-                localStorage.removeItem('ctwUserProfile');
-                ctwTextosIniciar();
-                window.ctwAplicarDev();
-                if (window.ctwCSWidget) window.ctwCSWidget.publicar();   // widget do CreditoScan acompanha o perfil
-
-                // 2. Atualiza display
-                var displayMenu = document.getElementById('displayProfileName');
-                if (displayMenu) displayMenu.innerText = 'Visitante';
-                var sheetName = document.getElementById('ctwSheetProfileName');
-                if (sheetName) sheetName.innerText = 'Visitante';
-                var headName = document.getElementById('ctwTopHeaderName');
-                if (headName) headName.innerText = 'visitante';
-
-                // 3. Limpa avatar da tela
-                if (typeof window.ctwPintarAvatar === 'function') window.ctwPintarAvatar(null, 'Visitante');
-
-                // 4. (sheet já fechado antes de chamar esta função)
-
-                // 5. Esconde o X do modal para forçar seleção
-                setTimeout(function() {
-                    var closeBtn = document.getElementById('profileModalCloseBtn');
-                    if (closeBtn) closeBtn.style.display = 'none';
-
-                    // 6. Abre o seletor de perfil obrigatório
-                    var modal = document.getElementById('profileSelectorModal');
-                    if (modal) modal.classList.add('active');
-                }, 200);
-            },
+            onConfirm: window.ctwSairDoPerfilAgora,
             onCancel: function() {}
         });
     }
 };
+
+// ── Saída automática no fim do dia: todo dia às 19:30 o perfil sai sozinho e a senha é pedida de novo ──
+// CTW_LOGIN_LS guarda quando o perfil entrou neste aparelho; se o último 19:30 que passou é depois disso, sai.
+const CTW_SAIR_H = 19, CTW_SAIR_M = 30;
+const CTW_LOGIN_LS = 'ctwPerfilDesde';
+let _sairTimer = null;
+const ctwCorteDia = (ref = Date.now()) => {
+    const d = new Date(ref); d.setHours(CTW_SAIR_H, CTW_SAIR_M, 0, 0);
+    if (d.getTime() > ref) d.setDate(d.getDate() - 1);   // o último corte que já passou
+    return d.getTime();
+};
+window.ctwConferirSaidaDia = function() {
+    clearTimeout(_sairTimer);
+    if (!localStorage.getItem('ctwUserProfile')) return;
+    const agora = Date.now(), desde = Number(localStorage.getItem(CTW_LOGIN_LS)) || 0;
+    if (!desde) { localStorage.setItem(CTW_LOGIN_LS, String(agora)); }   // perfil que já estava salvo antes desta regra: conta a partir de agora
+    else if (desde < ctwCorteDia(agora)) { window.ctwSairDoPerfilAgora(); return; }
+    const prox = ctwCorteDia(agora) + 86400000;
+    _sairTimer = setTimeout(window.ctwConferirSaidaDia, Math.min(prox - agora + 1000, 2147000000));
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) window.ctwConferirSaidaDia(); });
+if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', () => window.ctwConferirSaidaDia());
+else setTimeout(() => window.ctwConferirSaidaDia(), 500);   // depois do resto do módulo carregar
 
 
 // setProfile: verifica se perfil tem senha antes de confirmar
