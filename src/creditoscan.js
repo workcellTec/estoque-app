@@ -7877,8 +7877,10 @@
 
     // ── Mensagem de WhatsApp com o que ja esta aprovado (lista + gestor) ──
     // Analise sem pedido ("Ver o que aprova"): a lista e o que a renda libera (sem os esgotados, quando o dev sabe quais sao)
+    var _libOcultaEsg = (function () { try { return localStorage.getItem('ctwCsOcultaEsg') !== '0'; } catch (e) { return true; } })();   // dev: esgotado fora da lista e do texto
+    function pedEsgOculto(nome) { return _libOcultaEsg && ppSemEstoque(nome); }
     function pedLiberados(renda) {
-        return (_aps || []).filter(function (a) { return a.ativo && pedSituacao(a.nome, a.id, renda).st === 'lista' && !ppSemEstoque(a.nome); })
+        return (_aps || []).filter(function (a) { return a.ativo && pedSituacao(a.nome, a.id, renda).st === 'lista' && !pedEsgOculto(a.nome); })
             .sort(function (x, y) { return (Number(x.entrada) || 0) - (Number(y.entrada) || 0); });
     }
     function pedMensagem(p) {
@@ -7934,9 +7936,10 @@
 
     // Analise feita em "Ver o que aprova" (sem pedido): lista o que a renda do cliente libera, por familia
     function pedLiberadosHtml(renda) {
-        var h = '';
+        var h = '', temEsg = false;
         fFamilias().forEach(function (g) {
-            var l = g.l.filter(function (a) { return pedSituacao(a.nome, a.id, renda).st === 'lista'; });
+            g.l.forEach(function (a) { if (pedSituacao(a.nome, a.id, renda).st === 'lista' && ppSemEstoque(a.nome)) temEsg = true; });
+            var l = g.l.filter(function (a) { return pedSituacao(a.nome, a.id, renda).st === 'lista' && !pedEsgOculto(a.nome); });
             if (!l.length) return;
             h += '<div class="cs-sh-lab">' + g.nome + ' · ' + l.length + '</div>' + l.map(function (a) {
                 var sem = ppSemEstoque(a.nome);
@@ -7944,7 +7947,8 @@
             }).join('');
         });
         if (!h) return '<div class="cs-card cs-g-lib"><div class="cs-up-h"><i class="bi bi-info-circle"></i><b>Nenhum modelo da lista para essa renda</b></div><div class="cs-hint left">Peça um produto abaixo: ele vai para o gestor.</div></div>';
-        return '<div class="cs-card cs-g-lib"><div class="cs-up-h"><i class="bi bi-check2-circle"></i><b>Liberados para essa renda</b></div><div class="cs-hint left">Renda considerada: ' + apRs(renda) + '</div>' + h + '</div>';
+        return '<div class="cs-card cs-g-lib"><div class="cs-up-h"><i class="bi bi-check2-circle"></i><b>Liberados para essa renda</b></div><div class="cs-hint left">Renda considerada: ' + apRs(renda) + '</div>' +
+            (temEsg ? '<button type="button" class="cs-opt' + (_libOcultaEsg ? ' on' : '') + '" data-act="ped-esg"><span class="cs-rd"></span><span class="cs-sh-t"><b>Ocultar esgotados</b><small>' + (_libOcultaEsg ? 'Os esgotados ficam fora da lista e do texto.' : 'Mostrando os esgotados em vermelho; eles vão no texto.') + '</small></span></button>' : '') + h + '</div>';
     }
     function pedMsgCard(msg) {
         if (!msg) return '';
@@ -8097,6 +8101,7 @@
         else if (a === 'ped-rem') {
             pedRemoverProduto(key, b.getAttribute('data-pid')).then(function () { pedRender(); }).catch(function () { avisar('Não consegui cancelar agora. Tente de novo.'); });
         }
+        else if (a === 'ped-esg') { _libOcultaEsg = !_libOcultaEsg; try { localStorage.setItem('ctwCsOcultaEsg', _libOcultaEsg ? '1' : '0'); } catch (e) {} pedRender(); }
         else if (a === 'ped-copy') copiarTexto(pedMensagem(p), b);
         else if (a === 'ped-wpp') { var m = pedMensagem(p); if (m) window.open(linkWhatsapp((p && p.tel) || (_pedMeta && _pedMeta.tel) || '', m), '_blank'); }
         else if (a === 'ped-dec') {
