@@ -229,9 +229,10 @@ const DIAS_ANTIGO = 14;           // catálogo mais velho que isso: o aviso de e
 const idadeDias = cat => (cat && cat.atualizado) ? Math.floor((Date.now() - cat.atualizado) / 86400000) : null;
 const idadeTxt = cat => { const d = idadeDias(cat); return d === null ? 'sem catálogo' : d === 0 ? 'de hoje' : d === 1 ? 'de há 1 dia' : `de há ${d} dias`; };
 const catAntigo = cat => { const d = idadeDias(cat); return d !== null && d > DIAS_ANTIGO; };
+// preço de quem também precisa reativar aparece só em "Reativar" (mudar preço + reativar num cartão)
 function pend(id) {
     const c = APR.contas[id] || {}, e = Object.values(c.esg || {});
-    return { preco: Object.keys(c.zap || {}).length, desativar: e.filter(x => x.estado === 'desativar').length, reativar: e.filter(x => x.estado === 'reativar').length, adicionar: e.filter(x => x.estado === 'adicionar').length };
+    return { preco: Object.keys(c.zap || {}).filter(k => !(c.esg && c.esg[k] && c.esg[k].estado === 'reativar')).length, desativar: e.filter(x => x.estado === 'desativar').length, reativar: e.filter(x => x.estado === 'reativar').length, adicionar: e.filter(x => x.estado === 'adicionar').length };
 }
 const totalPend = id => { const p = pend(id); return p.preco + p.desativar + p.reativar + p.adicionar; };
 
@@ -1640,7 +1641,7 @@ async function acaoLista(act, id) {
         log = { tipo: 'fixo', nome: z.nome || '', de: z.de + extra, para: z.para + extra };
     }
     else if (act === 'esgdesativei' && e && e.estado === 'desativar') { nome = e.nome; upd[pe] = { ...e, estado: 'desativado', desde: Date.now() }; log = { tipo: 'desativar', nome: e.nome || '' }; }
-    else if (act === 'esgreativei' && e && e.estado === 'reativar') { nome = e.nome; upd[pe] = null; log = { tipo: 'reativar', nome: e.nome || '' }; }
+    else if (act === 'esgreativei' && e && e.estado === 'reativar') { nome = e.nome; upd[pe] = null; if (z) upd[pz] = null; log = { tipo: 'reativar', nome: e.nome || '' }; }   // reativou já com o preço novo: a pendência de preço sai junto
     else if (act === 'esgadicionei' && e && e.estado === 'adicionar') { nome = e.nome; upd[pe] = null; upd[pa] = Date.now(); log = { tipo: 'adicionar', nome: e.nome || '', para: e.preco }; }   // pa: lembra que já foi adicionado (o catálogo guardado só muda com um ZIP novo)
     else if (act === 'esgnaovou' && e && e.estado === 'adicionar') {      // vale para todas as contas
         nome = e.nome; upd[pn] = { nome: e.nome || '', quando: Date.now(), usuario: usuario() };
@@ -2127,8 +2128,10 @@ async function telaZap(aba) {
     const c = APR.contas[CONTA], p = pend(CONTA), extra = catExtra(), agora = Date.now();
     if (!aba) aba = p.preco ? 'preco' : p.desativar ? 'desativar' : p.reativar ? 'reativar' : p.adicionar ? 'adicionar' : 'preco';
     S_zapAba = aba;
-    const precos = Object.entries(c.zap || {}).map(([id, z]) => ({ id, ...z }));
     const esg = Object.entries(c.esg || {}).map(([id, e]) => ({ id, ...e }));
+    const precosTodos = Object.entries(c.zap || {}).map(([id, z]) => ({ id, ...z }));
+    const mudaPreco = new Map(precosTodos.map(z => [z.id, z]));
+    const precos = precosTodos.filter(z => !(c.esg && c.esg[z.id] && c.esg[z.id].estado === 'reativar'));   // esses vão junto com a reativação
     const desativar = esg.filter(e => e.estado === 'desativar'), reativar = esg.filter(e => e.estado === 'reativar'), adicionar = esg.filter(e => e.estado === 'adicionar');
     const sobe = z => z.para > z.de;           // preço do CTW subiu: o catálogo está mais barato que deveria
     const agrupar = (lista, nomeDe, ordenar) => {
@@ -2150,15 +2153,16 @@ async function telaZap(aba) {
         </div>`;
     // Preço para reativar = valor ATUAL do produto no CTW + extra à vista (o preço guardado no catálogo é de quando foi desativado e pode estar velho)
     const precoReativar = id => { const pv = produtoVivo(id), v = pv ? valorCtw(pv) : NaN; return v > 0 ? brl(v + extra) : ''; };
-    const cartaoEsg = e => `
+    const cartaoEsg = e => { const zp = e.estado === 'reativar' ? mudaPreco.get(e.id) : null; return `
         <div class="ps-lc">
+          ${zp ? '<span class="ps-tag-urg">MUDAR PREÇO E REATIVAR</span>' : ''}
           <div class="ps-nome">${esc(e.nome)}</div>
-          <div class="ps-sub2">${e.estado === 'reativar' ? `Voltou no Stock 2.0: reative no catálogo${precoReativar(e.id) ? ` por <b>${precoReativar(e.id)}</b>` : ''}` : e.estado === 'adicionar' ? `Tem estoque e não está no catálogo · cadastre por <b>${brl(e.preco)}</b>` : `Sem estoque · está no catálogo por ${brl(e.preco)}`}</div>
+          <div class="ps-sub2">${e.estado === 'reativar' ? `Voltou no Stock 2.0: reative no catálogo${precoReativar(e.id) ? ` por <b>${precoReativar(e.id)}</b>` : ''}${zp ? ` · o preço também mudou (era ${brl(zp.de + extra)})` : ''}` : e.estado === 'adicionar' ? `Tem estoque e não está no catálogo · cadastre por <b>${brl(e.preco)}</b>` : `Sem estoque · está no catálogo por ${brl(e.preco)}`}</div>
           <div class="ps-sub">${tempoAtras(e.desde || agora)}</div>
           ${e.estado === 'reativar' ? botoes('esgreativei', 'Já reativei', e.id)
             : e.estado === 'adicionar' ? botoes('esgadicionei', 'Já adicionei', e.id, `<button type="button" class="ps-btn" data-act="esgnaovou" data-id="${esc(e.id)}">Não vou colocar no WhatsApp</button><div class="ps-sub">Vale para todas as contas. O app para de cobrar este produto (dá para voltar em Avançado).</div>`)
             : botoes('esgdesativei', 'Já desativei', e.id, `<button type="button" class="ps-btn" data-act="esgainda" data-id="${esc(e.id)}">Ainda tem estoque</button><div class="ps-sub">Não avisa de novo por ${DIAS_AINDA_TEM} dias.</div>`)}
-        </div>`;
+        </div>`; };
     const abas = [['preco', 'Preço', precos.length], ['desativar', 'Desativar', desativar.length], ['reativar', 'Reativar', reativar.length], ['adicionar', 'Adicionar', adicionar.length]];
     let corpo;
     if (aba === 'preco') corpo = precos.length ? agrupar(precos, z => z.nome, (a, b) => sobe(b) - sobe(a) || (b.quando || 0) - (a.quando || 0)).map(([g, l]) => cab(g, l) + l.map(cartaoPreco).join('')).join('') : '<div class="ps-msg">Nenhum preço para corrigir. 🎉</div>';

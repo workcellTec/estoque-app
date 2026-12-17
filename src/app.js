@@ -265,7 +265,7 @@ let _zapOuvindo = false;
 window.ctwZapOuvir = function() {
     if (_zapOuvindo || !isAuthReady) return;
     _zapOuvindo = true;
-    const conta = d => Object.keys((d && d.zap) || {}).length + Object.values((d && d.esg) || {}).filter(e => e && (e.estado === 'desativar' || e.estado === 'reativar' || e.estado === 'adicionar')).length;
+    const conta = d => Object.keys((d && d.zap) || {}).filter(k => !(d.esg && d.esg[k] && d.esg[k].estado === 'reativar')).length + Object.values((d && d.esg) || {}).filter(e => e && (e.estado === 'desativar' || e.estado === 'reativar' || e.estado === 'adicionar')).length;
     onValue(ref(db, 'settings/precosync'), snap => {
         const v = snap.val() || {};
         window.ctwZapDados = v.zap || {};
