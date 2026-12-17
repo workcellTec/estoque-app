@@ -2142,8 +2142,9 @@ function ctwTextoEtiqueta() {
     const p = carrinhoDeAparelhos.length === 1 ? carrinhoDeAparelhos[0] : null;
     return p && p.tag && p.tag !== 'Nenhuma' && tagTexts[p.tag] ? `\n\n${tagTexts[p.tag]}` : '';
 }
-// "Separados": um item por produto (iguais viram um só, "cada"). Cada um leva o extra inteiro; a entrada não entra
-function ctwSepProdutos(machine, brand) {
+// "Separados": um item por produto (iguais viram um só, "cada"). Cada um leva o extra inteiro e a entrada inteira (a entrada vale para cada produto)
+function ctwSepProdutos(machine, brand, entrada) {
+    entrada = entrada > 0 ? entrada : 0;
     const extra = ctwSemExtra() ? 0 : parseFloat(document.getElementById('valorExtraAparelho').value) || 0, avExtra = ctwAvistaCfg().extra, g = new Map();
     carrinhoDeAparelhos.forEach(p => {
         const k = p.nome + '|' + (parseFloat(p.valor) || 0);   // mesmo nome com valor ajustado diferente nao se funde
@@ -2151,23 +2152,26 @@ function ctwSepProdutos(machine, brand) {
         g.get(k).qtd++;
     });
     // Cada produto como se fosse vendido sozinho: o débito leva o "Valor adicional" e o crédito, o extra da faixa de cada parcela
-    return [...g.values()].map(p => ({
-        ...p, avista: p.valor + avExtra, rotulo: p.qtd > 1 ? `${p.qtd}x ${p.nome} (cada)` : p.nome,
-        deb: ctwOpcao(p.valor + extra, 'Débito', machine, brand),
-        serie: new Map(ctwSerieCredito(machine, brand, n => p.valor + ctwExtraPara(n, extra)).map(r => [r.n, r]))
-    }));
+    return [...g.values()].map(p => {
+        const quitado = entrada >= p.valor;   // a entrada cobre o produto: não sobra nada a parcelar
+        return {
+            ...p, quitado, avista: p.valor + avExtra, rotulo: p.qtd > 1 ? `${p.qtd}x ${p.nome} (cada)` : p.nome,
+            deb: quitado ? null : ctwOpcao(p.valor + extra - entrada, 'Débito', machine, brand),
+            serie: new Map(quitado ? [] : ctwSerieCredito(machine, brand, n => p.valor + ctwExtraPara(n, extra) - entrada).map(r => [r.n, r]))
+        };
+    });
 }
 const ctwOpcaoProd = (p, par) => par === 'Débito' ? p.deb : p.serie.get(parseInt(par, 10));
 function ctwHtmlSeparados(entrada) {
-    const machine = document.getElementById('machine3').value, brand = document.getElementById('brand3').value, prods = ctwSepProdutos(machine, brand);
+    const machine = document.getElementById('machine3').value, brand = document.getElementById('brand3').value, prods = ctwSepProdutos(machine, brand, entrada);
     const mixIni = ctwMixMaquina(machine) ? ctwMaxParcelas(machine) + 1 : 0;   // primeira parcela da segunda maquininha
     const linha = (par, rot) => {
         const ops = prods.map(p => ctwOpcaoProd(p, par));
-        return ops.some(o => !o) ? '' : `<tr class="copyable-row${par === 'Débito' ? ' debit-row' : ''}${parseInt(par, 10) === mixIni ? ' ctw-mix-ini' : ''}" data-installments="${par}"><td>${rot}</td>${ops.map(o => `<td${o.aj > 0.004 ? ` data-aj="${ctwBRL(o.aj)}"` : ''}>${ctwBRL(o.parcela)}</td>`).join('')}</tr>`;
+        return ops.some((o, i) => !o && !prods[i].quitado) ? '' : `<tr class="copyable-row${par === 'Débito' ? ' debit-row' : ''}${parseInt(par, 10) === mixIni ? ' ctw-mix-ini' : ''}" data-installments="${par}"><td>${rot}</td>${ops.map(o => o ? `<td${o.aj > 0.004 ? ` data-aj="${ctwBRL(o.aj)}"` : ''}>${ctwBRL(o.parcela)}</td>` : '<td>Quitado</td>').join('')}</tr>`;
     };
     let rows = `<tr class="avista-row"><td>À vista</td>${prods.map(p => `<td>${ctwBRL(p.avista)}</td>`).join('')}</tr>` + linha('Débito', 'Débito');
     for (let i = 1; i <= ctwMaxParcelasMix(machine); i++) rows += linha(String(i), i + 'x');
-    const aviso = entrada > 0 ? '<div class="alert alert-info w-100 small" style="max-width: 400px;">A entrada não entra na conta separada: cada produto é calculado sozinho.</div>' : '';
+    const aviso = entrada > 0 ? `<div class="alert alert-info w-100 small" style="max-width: 400px;">Entrada de ${ctwBRL(entrada)} aplicada em cada produto: cada um é calculado sozinho.</div>` : '';
     return `${aviso}${ctwCabecalhoTabela()}`
         + `<div class="table-responsive"><table class="table results-table ctw-sep"><thead><tr><th>Parcelas</th>${prods.map(p => `<th>${escapeHtml(p.rotulo)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
@@ -2289,10 +2293,11 @@ async function ctwCopiarLinhas(rows, classico) {
     const rot = par => par === 'Débito' ? par : par + 'x';
     let texto, titulo;
     if (ctwModoSep()) {
-        const prods = ctwSepProdutos(machine, brand);
+        const prods = ctwSepProdutos(machine, brand, entrada);
         const blocos = prods.map(p => {
+            if (p.quitado) return `${p.rotulo}\n_Quitado com a entrada de ${ctwBRL(entrada)}_`;
             const ops = pares.map(par => ctwOpcaoProd(p, par));
-            return ops.some(o => !o) ? null : ctwTextoAparelho(pares.map((par, i) => ctwOpcaoTexto(par, ops[i].parcela, ops[i].total)), p.rotulo, 0, '', classico);
+            return ops.some(o => !o) ? null : ctwTextoAparelho(pares.map((par, i) => ctwOpcaoTexto(par, ops[i].parcela, ops[i].total)), p.rotulo, entrada, '', classico);
         });
         if (blocos.some(b => !b)) { showCustomModal({ message: 'Erro ao copiar.' }); return; }
         texto = blocos.join('\n\n');
@@ -2351,7 +2356,7 @@ function calculateAparelho() {
         precoTotalDisplay.innerHTML = `Preço Total (com extra): ${valorTotalAparelho.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`;
     }
 
-    if (ctwModoSep()) {   // cada produto sozinho: a entrada não entra, então nem as checagens dela valem aqui
+    if (ctwModoSep()) {   // cada produto sozinho, com a entrada inteira em cada um: as checagens de entrada x total não valem aqui
         resultDiv.innerHTML = ctwHtmlSeparados(entradaValue);
         exportContainer.style.display = 'block';
         return;
