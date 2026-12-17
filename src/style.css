@@ -4449,7 +4449,6 @@ button.gd-bq-k.on.luc { border-color: var(--primary-color); background: var(--ch
 button.gd-bq-k.pend b { color: var(--status-warn); }
 button.gd-bq-k.on.pend { border-color: var(--status-warn); background: var(--chapa-warn); }
 
-html.ctw-dev .cs-pp-chip.esgotado{color:var(--status-bad);border-color:var(--status-bad)}
 html.ctw-dev .cs-pp-tag.esgotado b,html.ctw-dev .cs-pp-tag.esgotado small{color:var(--status-bad)}
 
 /* Conferir quantidades: botão verde de verdade (antes parecia um cartão de informação e passava batido) */
