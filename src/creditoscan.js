@@ -6490,7 +6490,7 @@
         '.cs-wz-s{cursor:default}.cs-wz-s>.cs-sh-t{flex:1}',
         '.cs-wz-sum{display:flex;flex-direction:column;gap:8px}',
         '.cs-wz-ed{border:0;background:none;color:var(--primary-color);font:600 13px "Poppins",sans-serif;cursor:pointer;padding:6px;align-self:flex-start;min-height:36px}.cs-wz-s .cs-wz-ed{align-self:center}',
-        '.cs-wz-foot{position:sticky;bottom:calc(var(--cs-nav,96px) + 4px);z-index:3;padding:10px 0 4px;background:linear-gradient(to bottom,transparent,var(--bg-color,#16171A) 35%)}',
+        '.cs-wz-foot{padding:4px 0}',
         '.cs-pp-open{width:100%;min-height:48px;border-radius:14px;border:1.5px solid var(--primary-color);background:transparent;color:var(--primary-color);font:600 14px "Poppins",sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}',
         '.cs-lig-m{display:flex;flex-direction:column}.cs-lig-m b{font-size:15px}.cs-lig-m small{font-size:11.5px;color:var(--text-secondary)}',
         '.cs-lig-b{display:flex;gap:8px}.cs-lig-b .cs-btn{flex:1}',
