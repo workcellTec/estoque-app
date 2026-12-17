@@ -2912,14 +2912,13 @@
         if (cnt) cnt.textContent = total ? total + (total > 1 ? ' arquivos' : ' arquivo') : '';
         var chk = el('cs_docs_chk');
         if (chk) chk.innerHTML = chkLinha(_docsRend.length > 0, 'Comprovante de renda', 'obrigatório', true) + chkLinha(_docsId.length > 0, 'RG ou CNH', 'opcional', false);
-        var temProd = _ppSel.f.length > 0;
+        var temProd = _fModo === 'aprova' || _ppSel.f.length > 0;
         var b = el('cs_btn_analisar'); if (b) b.disabled = !(_docsRend.length > 0) || !temProd || _enviando > 0;
         var st = el('cs_up_status'); if (st) st.classList.toggle('cs-h', !(_enviando > 0));
-        var falta = []; if (!_docsRend.length) falta.push('o comprovante de renda'); if (!temProd) falta.push('o produto');
+        var falta = []; if (!_docsRend.length) falta.push('o comprovante de renda'); if (!temProd) falta.push('escolher o produto');
         var hint = el('cs_hint_analisar');
         if (hint) hint.textContent = _enviando > 0 ? 'Aguarde terminar de ler os arquivos...' : falta.length ? 'Falta ' + falta.join(' e ') + '.' :
             (filaProvavel() ? 'Os documentos vão para o servidor. Depois de "Enviado" pode fechar o app.' : 'Roda em segundo plano. Pode sair desta tela, avisamos quando ficar pronta.');
-        fAtualizarNav();
     }
 
     function statusUpload(msg) { var s = el('cs_up_status_txt'); if (s) s.textContent = msg; }
@@ -4309,17 +4308,17 @@
     function iniciarAnalise() {
         if (!_docsRend.length || _enviando > 0) return;
         var campoTel = el('cs_tel'), docsId = _docsId, docsRend = _docsRend;
-        var prodsEnvio = _ppSel.f.slice();
-        if (!prodsEnvio.length) {   // produto e obrigatorio: e ele que decide se responde sozinho ou vai para o gestor
-            var cp = el('cs_prod_card');
-            avisar('Informe o produto que o cliente quer.');
+        var prodsEnvio = _fModo === 'aprova' ? [] : _ppSel.f.slice();   // "Ver o que aprova": sem produto, a resposta lista o que a renda libera
+        if (_fModo === 'esp' && !prodsEnvio.length) {
+            var cp = el('cs_prod_row');
+            avisar('Escolha o produto ou use "Ver o que aprova".');
             if (cp && cp.scrollIntoView) cp.scrollIntoView({ block: 'center', behavior: 'smooth' });
             return;
         }
         var jobNovo = lancarJob(docsId, docsRend, normalizarTelefone(campoTel ? campoTel.value : ''), { usuario: usuarioAtual(), produtos: prodsEnvio });
         pedCriarNoEnvio(jobNovo);   // produtos pedidos no envio: o pedido nasce agora e fecha quando a analise terminar
-        _ppSel.f = []; _fPasso = 1; _fFam = null; _fTermo = ''; ppTop('f');
-        if (campoTel) { campoTel.value = ''; mascararTelefone(campoTel, 'cs_tel_hint'); }
+        _ppSel.f = []; _fModo = 'aprova'; _fAbre = {}; _fTermo = ''; ppTop('f');
+        if (campoTel) { campoTel.value = ''; mascararTelefone(campoTel, 'cs_tel_hint'); fWppRender(); }
         _docsId = []; _docsRend = []; _docMeta = {};
         renderRascunho(); aplicarForm(); renderLista();
         processarFila();
@@ -6472,25 +6471,26 @@
         '.cs-sh-it.on .cs-sh-ck{background:var(--primary-color);border-color:var(--primary-color);color:#0d1f15}',
         '.cs-sh-t{flex:1;min-width:0;display:flex;flex-direction:column}.cs-sh-t b{font-size:13.5px;font-weight:600}.cs-sh-t small{font-size:11px;color:var(--text-secondary)}',
         '.cs-sh-it.esgotado .cs-sh-t b,.cs-sh-it.esgotado .cs-sh-t small{color:var(--cs-bad)}.cs-sh-it.esgotado{border-color:rgba(239,107,107,.45)}',
-        '.cs-wz-top{display:flex;align-items:center;gap:10px;margin-top:2px}',
-        '.cs-wz-bk{width:40px;height:40px;border-radius:50%;border:1px solid var(--glass-border);background:var(--card-bg);color:var(--text-color);cursor:pointer;flex-shrink:0;font-size:1rem}.cs-wz-bk[hidden]{display:none}',
-        '.cs-wz-tt{display:flex;flex-direction:column;gap:2px;min-width:0}.cs-wz-tt span{font-size:11px;font-weight:600;letter-spacing:.3px;color:var(--text-secondary)}.cs-wz-tt b{font-size:20px;font-weight:700;line-height:1.25}.cs-wz-tt small{font-size:12.5px;color:var(--text-secondary)}',
-        '.cs-wz-prog{display:flex;gap:6px}.cs-wz-prog i{flex:1;height:4px;border-radius:2px;background:var(--input-border)}.cs-wz-prog i.on{background:var(--primary-color)}',
-        '#cs_form[data-p="1"]>:not([data-w~="1"]):not([data-w~="a"]),#cs_form[data-p="2"]>:not([data-w~="2"]):not([data-w~="a"]),#cs_form[data-p="3"]>:not([data-w~="3"]):not([data-w~="a"]){display:none}',
-        '#cs_prod_card{background:none;border:0;padding:0}',
+        '.cs-lab-s{font-size:11px;font-weight:600;letter-spacing:.4px;color:var(--text-secondary);margin:2px 2px -6px}',
+        '.cs-row{display:flex;align-items:center;gap:12px;width:100%;padding:14px;border-radius:16px;border:1px solid var(--glass-border);background:var(--card-bg);color:var(--text-color);text-align:left;cursor:pointer;font-family:"Poppins",sans-serif;box-sizing:border-box;-webkit-tap-highlight-color:transparent}',
+        '.cs-row-ic{width:38px;height:38px;border-radius:50%;background:var(--input-bg);display:flex;align-items:center;justify-content:center;font-size:1.05rem;flex-shrink:0}',
+        '.cs-row-t{flex:1;min-width:0;display:flex;flex-direction:column}.cs-row-t b{font-size:14px;font-weight:600}.cs-row-t small{font-size:11.5px;color:var(--text-secondary)}',
+        '.cs-row-ch{color:var(--text-secondary);font-size:1.1rem;transition:transform .15s}.cs-row.open .cs-row-ch{transform:rotate(90deg)}',
+        '.cs-row.open{border-bottom-left-radius:0;border-bottom-right-radius:0;position:relative;z-index:1}',
+        '.cs-pan{display:none;flex-direction:column;gap:8px;padding:22px 12px 12px;border:1px solid var(--glass-border);border-top:0;border-radius:0 0 16px 16px;margin-top:-14px;background:var(--card-bg)}.cs-pan.on{display:flex}',
+        '.cs-opt{display:flex;align-items:center;gap:12px;width:100%;padding:13px;border-radius:14px;border:1.5px solid var(--glass-border);background:var(--input-bg);color:var(--text-color);text-align:left;cursor:pointer;font-family:"Poppins",sans-serif;box-sizing:border-box}',
+        '.cs-opt.on{border-color:var(--primary-color);background:rgba(var(--primary-color-rgb),.09)}',
+        '.cs-rd{width:22px;height:22px;border-radius:50%;border:2px solid var(--glass-border);flex-shrink:0;display:flex;align-items:center;justify-content:center;box-sizing:border-box}.cs-opt.on .cs-rd{border-color:var(--primary-color)}.cs-opt.on .cs-rd::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--primary-color)}',
+        '.cs-in-f{height:46px;border-radius:14px;padding:0 14px;background:var(--input-bg);border:1px solid var(--glass-border);font-size:14px;font-weight:500}.cs-in-f:focus{border-color:var(--primary-color)}',
         '.cs-f-sch{position:relative}.cs-f-sch>i{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--text-secondary)}.cs-f-sch .cs-in{padding-left:40px}',
-        '.cs-f-l{display:flex;flex-direction:column;gap:8px}',
-        '.cs-fr,.cs-ff,.cs-wz-s{display:flex;align-items:center;gap:12px;width:100%;padding:13px 14px;border-radius:16px;border:1px solid var(--glass-border);background:var(--card-bg);color:var(--text-color);text-align:left;cursor:pointer;font-family:"Poppins",sans-serif;box-sizing:border-box}',
-        '.cs-fr .cs-sh-ck{border-radius:8px;width:26px;height:26px}',
+        '.cs-f-l{display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto}.cs-f-l>*{flex-shrink:0}',
+        '.cs-fr{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border-radius:13px;border:1px solid var(--glass-border);background:var(--input-bg);color:var(--text-color);text-align:left;cursor:pointer;font-family:"Poppins",sans-serif;box-sizing:border-box}',
+        '.cs-fr .cs-sh-ck{border-radius:7px;width:24px;height:24px}',
         '.cs-fr.on{border-color:rgba(var(--primary-color-rgb),.6);background:rgba(var(--primary-color-rgb),.08)}.cs-fr.on .cs-sh-ck{background:var(--primary-color);border-color:var(--primary-color);color:#0d1f15}',
         '.cs-fr.fora{border-style:dashed;border-color:rgba(233,180,76,.55)}',
-        '.cs-fr.esgotado .cs-sh-t b,.cs-fr.esgotado .cs-sh-t small,.cs-wz-s.esgotado .cs-sh-t b,.cs-wz-s.esgotado .cs-sh-t small{color:var(--cs-bad)}.cs-fr.esgotado{border-color:rgba(239,107,107,.45)}.cs-fr.esgotado.on .cs-sh-ck{background:var(--cs-bad);border-color:var(--cs-bad)}',
-        '.cs-ff>i{color:var(--text-secondary);font-size:1rem}.cs-ff.fora{border-style:dashed;border-color:rgba(233,180,76,.55)}',
-        '.cs-ff-n{min-width:24px;height:24px;border-radius:12px;background:var(--primary-color);color:#0d1f15;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 7px}',
-        '.cs-wz-s{cursor:default}.cs-wz-s>.cs-sh-t{flex:1}',
-        '.cs-wz-sum{display:flex;flex-direction:column;gap:8px}',
-        '.cs-wz-ed{border:0;background:none;color:var(--primary-color);font:600 13px "Poppins",sans-serif;cursor:pointer;padding:6px;align-self:flex-start;min-height:36px}.cs-wz-s .cs-wz-ed{align-self:center}',
-        '.cs-wz-foot{padding:4px 0}',
+        '.cs-fr.esgotado .cs-sh-t b,.cs-fr.esgotado .cs-sh-t small{color:var(--cs-bad)}.cs-fr.esgotado{border-color:rgba(239,107,107,.45)}.cs-fr.esgotado.on .cs-sh-ck{background:var(--cs-bad);border-color:var(--cs-bad)}',
+        '.cs-g-lib .cs-lib{display:flex;flex-direction:column;padding:10px 12px;border-radius:12px;border:1px solid var(--glass-border);background:var(--input-bg)}.cs-lib b{font-size:13.5px;font-weight:600}.cs-lib small{font-size:11px;color:var(--text-secondary)}',
+        '.cs-lib.esgotado b,.cs-lib.esgotado small{color:var(--cs-bad)}',
         '.cs-pp-open{width:100%;min-height:48px;border-radius:14px;border:1.5px solid var(--primary-color);background:transparent;color:var(--primary-color);font:600 14px "Poppins",sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}',
         '.cs-lig-m{display:flex;flex-direction:column}.cs-lig-m b{font-size:15px}.cs-lig-m small{font-size:11.5px;color:var(--text-secondary)}',
         '.cs-lig-b{display:flex;gap:8px}.cs-lig-b .cs-btn{flex:1}',
@@ -6552,13 +6552,9 @@
                 '<button type="button" role="tab" id="cs_tab_hist" aria-selected="false">Histórico<span class="cs-tab-n cs-h" id="cs_tab_n"></span></button>'+
             '</div>'+
             '<button type="button" class="cs-btn cs-btn-ghost cs-h" id="cs_btn_fila"><i class="bi bi-hourglass-split"></i> Fila do gestor <span class="cs-fila-n cs-h" id="cs_fila_n"></span></button>'+
-            '<div id="cs_form" data-p="1" style="display:flex;flex-direction:column;gap:14px">'+
-                '<div class="cs-wz-top" data-w="a"><button type="button" class="cs-wz-bk" id="cs_wz_bk" data-act="pp-back" data-ctx="f" aria-label="Voltar" hidden><i class="bi bi-chevron-left"></i></button><div class="cs-wz-tt"><span id="cs_wz_pn">Passo 1 de 3</span><b id="cs_wz_q"></b><small id="cs_wz_sub"></small></div></div>'+
-                '<div class="cs-wz-prog" data-w="a"><i></i><i></i><i></i></div>'+
-                '<div class="cs-card" id="cs_prod_card" data-w="1">'+
-                    '<div class="cs-pp" data-ctx="f"><div class="cs-pp-top" id="cs_pp_top_f"></div></div>'+
-                '</div>'+
-                '<div class="cs-card" id="cs_docs_card" data-w="2">'+
+            '<div id="cs_form" style="display:flex;flex-direction:column;gap:14px">'+
+                '<div class="cs-lab-s">DOCUMENTOS DO CLIENTE</div>'+
+                '<div class="cs-card" id="cs_docs_card">'+
                     '<div class="cs-zone" id="cs_zone"><i class="bi bi-upload"></i><b>Anexe tudo de uma vez</b><span>RG ou CNH, extratos e holerites juntos.<br>O sistema separa cada documento sozinho.</span>'+
                         '<div class="cs-ubtns"><button type="button" class="cs-ubtn" id="cs_doc_cam"><i class="bi bi-camera"></i> Câmera</button><button type="button" class="cs-ubtn" id="cs_doc_gal"><i class="bi bi-image"></i> Galeria</button><button type="button" class="cs-ubtn" id="cs_doc_pdf"><i class="bi bi-file-earmark-pdf"></i> PDF</button></div>'+
                     '</div>'+
@@ -6567,18 +6563,19 @@
                     '<div class="cs-chks" id="cs_docs_chk"></div>'+
                     '<span class="cs-cnt" id="cs_docs_cnt"></span>'+
                 '</div>'+
-                '<div class="cs-wz-sum" id="cs_wz_sum" data-w="3"></div>'+
-                '<div class="cs-card cs-tel-form" data-w="3">'+
-                    '<div class="cs-up-h"><i class="bi bi-whatsapp"></i><b>WhatsApp do cliente</b><small>Opcional</small></div>'+
-                    '<input id="cs_tel" class="cs-in" type="tel" inputmode="tel" autocomplete="off" maxlength="24" placeholder="(62) 99999-9999" aria-label="WhatsApp do cliente">'+
-                    '<div class="cs-hint" id="cs_tel_hint" style="margin-top:-2px">Com o número, os botões de WhatsApp abrem direto na conversa do cliente.</div>'+
+                '<div class="cs-lab-s">PRODUTO</div>'+
+                '<button type="button" class="cs-row" id="cs_prod_row" data-act="pp-x" data-ctx="f" data-x="p" aria-expanded="false"><span class="cs-row-ic"><i class="bi bi-phone"></i></span><span class="cs-row-t"><b>O que o cliente quer</b><small id="cs_prod_res"></small></span><i class="bi bi-chevron-right cs-row-ch"></i></button>'+
+                '<div class="cs-pan" id="cs_prod_pan"><div class="cs-pp" data-ctx="f"><div class="cs-pp-top" id="cs_pp_top_f"></div></div></div>'+
+                '<button type="button" class="cs-row" id="cs_wpp_row" data-act="pp-x" data-ctx="f" data-x="w" aria-expanded="false"><span class="cs-row-ic"><i class="bi bi-whatsapp"></i></span><span class="cs-row-t"><b>WhatsApp do cliente</b><small id="cs_wpp_res">Opcional</small></span><i class="bi bi-chevron-right cs-row-ch"></i></button>'+
+                '<div class="cs-pan" id="cs_wpp_pan">'+
+                    '<input id="cs_tel" class="cs-in cs-in-f" type="tel" inputmode="tel" autocomplete="off" maxlength="24" placeholder="(62) 99999-9999" aria-label="WhatsApp do cliente">'+
+                    '<div class="cs-hint" id="cs_tel_hint">Com o número, os botões de WhatsApp abrem direto na conversa do cliente.</div>'+
                 '</div>'+
-                '<div class="cs-up-status cs-h" id="cs_up_status" data-w="a"><i class="bi bi-arrow-repeat"></i><span id="cs_up_status_txt">Lendo arquivos...</span></div>'+
-                '<button type="button" class="cs-lote-link cs-h" id="cs_btn_lote" data-w="1"><i class="bi bi-people-fill"></i> Lote · vários clientes <span class="cs-tag-dev">dev</span></button>'+
-                '<div class="cs-wz-foot" data-w="1 2"><button type="button" class="cs-btn cs-btn-pri cs-btn-big" id="cs_wz_next" data-act="pp-next" data-ctx="f" disabled>Escolha um produto</button></div>'+
-                '<div class="cs-sbar" id="cs_bar" data-w="3">'+
+                '<div class="cs-up-status cs-h" id="cs_up_status"><i class="bi bi-arrow-repeat"></i><span id="cs_up_status_txt">Lendo arquivos...</span></div>'+
+                '<button type="button" class="cs-lote-link cs-h" id="cs_btn_lote"><i class="bi bi-people-fill"></i> Lote · vários clientes <span class="cs-tag-dev">dev</span></button>'+
+                '<div class="cs-sbar" id="cs_bar">'+
                     '<button type="button" class="cs-btn cs-btn-pri cs-btn-big" id="cs_btn_analisar" disabled><i class="bi bi-check2-circle"></i> Analisar crédito</button>'+
-                    '<p class="cs-hint" id="cs_hint_analisar">Falta o comprovante de renda e o produto.</p>'+
+                    '<p class="cs-hint" id="cs_hint_analisar">Falta o comprovante de renda.</p>'+
                 '</div>'+
             '</div>'+
             '<div id="cs_lista" style="display:flex;flex-direction:column;gap:10px"></div>'+
@@ -6728,7 +6725,7 @@
         on('cs_ped_close','click',pedFechar);
         var fbd=el('cs_fila_body');if(fbd)fbd.addEventListener('click',filaAcao);
         var pbd=el('cs_ped_body');if(pbd){pbd.addEventListener('click',pedAcao);pbd.addEventListener('input',pedCampo);}
-        var pcd=el('cs_form');if(pcd){pcd.addEventListener('click',ppAcao);pcd.addEventListener('input',fInput);pcd.addEventListener('keydown',fTecla);}
+        var pcd=el('cs_form');if(pcd){pcd.addEventListener('click',ppAcao);pcd.addEventListener('input',fInput);}
         on('cs_lote_close','click',loteFechar);
         on('cs_lt_add','click',loteEscolher);
         on('cs_lt_go','click',loteAnalisar);
@@ -7779,8 +7776,8 @@
         else if (a === 'pp-del') { _ppSel[ctx].splice(parseInt(b.getAttribute('data-i'), 10), 1); ppTop(ctx); ppAtualizarBotao(ctx); }
         return true;
     }
-    // ── "Nova analise" em 3 passos: 1 produto (familia > modelos) · 2 documentos · 3 conferir e analisar ──
-    var _fPasso = 1, _fFam = null, _fTermo = '';
+    // ── "Nova analise": documentos, linha "O que o cliente quer" (Ver o que aprova | Produto especifico) e WhatsApp ──
+    var _fModo = 'aprova', _fAbre = {}, _fTermo = '';
     function fFamilias() {   // modelos liberados agrupados por familia (iPhone 13, 14...); o resto vai em "Outros aparelhos"
         var g = {};
         (_aps || []).forEach(function (a) {
@@ -7797,93 +7794,65 @@
         return '<button type="button" class="cs-fr' + (on ? ' on' : '') + (esg ? ' esgotado' : '') + (fora ? ' fora' : '') + '" data-act="pp-pick" data-ctx="f" data-nome="' + esc(nome) + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + '>' +
             '<span class="cs-sh-ck"><i class="bi bi-check-lg"></i></span><span class="cs-sh-t"><b>' + esc(nome) + '</b><small>' + (esg ? 'Sem estoque · ' : '') + sub + '</small></span></button>';
     }
-    function fLinhaSel(x) {
-        var lib = pedSituacao(x.nome, x.apId, 0).st === 'lista', a = null;
+    function fApDe(x) {
+        var a = null;
         (_aps || []).forEach(function (z) { if (!a && z.ativo && ((x.apId && z.id === x.apId) || pedNorm(z.nome) === pedNorm(x.nome))) a = z; });
-        return fLinha(x.nome, lib && a ? fSub(a) : 'Fora da lista · vai para o gestor', true, lib && ppSemEstoque(x.nome), !lib, x.apId);
+        return a;
     }
-    function fLista() {
+    function fLinhaSel(x) {
+        var a = fApDe(x);
+        return fLinha(x.nome, a ? fSub(a) : 'Fora da lista · vai para o gestor', true, !!a && ppSemEstoque(x.nome), !a, x.apId);
+    }
+    function fLista() {   // lista plana, da menor entrada para a maior; busca no catalogo quando nao esta na lista
         var box = el('cs_f_l'); if (!box) return;
-        var sel = _ppSel.f, h = '', fams = fFamilias();
-        if (_fFam === 'outro') {
-            h = sel.filter(function (x) { return !x.apId; }).map(fLinhaSel).join('');
-        } else if (_fFam) {
-            var g = fams.filter(function (z) { return z.k === _fFam; })[0];
-            h = g ? g.l.map(function (a) { return fLinha(a.nome, fSub(a), ppTem('f', a.nome), ppSemEstoque(a.nome), false, a.id); }).join('') : '';
-        } else if (_fTermo.replace(/\s+/g, ' ').trim()) {
-            var termo = _fTermo.replace(/\s+/g, ' ').trim(), alvo = semAcentoBusca(termo).split(' ').filter(Boolean), ja = {};
-            var lib = (_aps || []).filter(function (a) { if (!a.ativo) return false; var n = semAcentoBusca(a.nome); return alvo.every(function (t) { return n.indexOf(t) !== -1; }); });
-            lib.forEach(function (a) { ja[pedNorm(a.nome)] = 1; });
-            h += lib.map(function (a) { return fLinha(a.nome, fSub(a), ppTem('f', a.nome), ppSemEstoque(a.nome), false, a.id); }).join('');
-            if (termo.length >= 2) {
-                (buscarCatalogo(termo) || []).filter(function (p) { return !ja[pedNorm(p.nome)]; }).slice(0, 8).forEach(function (p) { ja[pedNorm(p.nome)] = 1; h += fLinha(p.nome, 'Fora da lista · vai para o gestor', ppTem('f', p.nome), p.sem && ppDev(), true, null); });
-                if (!ja[pedNorm(termo)]) h += fLinha(termo, 'Usar este nome mesmo assim · vai para o gestor', ppTem('f', termo), false, true, null);
-            }
-        } else {
-            if (sel.length) h += '<div class="cs-sh-lab">Escolhidos · ' + sel.length + '</div>' + sel.map(fLinhaSel).join('');
-            if (!_aps) h += '<div class="cs-sh-vz">Carregando a lista...</div>';
-            else if (fams.length) h += '<div class="cs-sh-lab">Aparelhos da lista</div>' + fams.map(function (g) {
-                var n = g.l.filter(function (a) { return ppTem('f', a.nome); }).length, min = Math.min.apply(null, g.l.map(function (a) { return Number(a.entrada) || 0; }));
-                return '<button type="button" class="cs-ff" data-act="pp-fam" data-ctx="f" data-fam="' + g.k + '"><span class="cs-sh-t"><b>' + g.nome + '</b><small>' + g.l.length + (g.l.length > 1 ? ' modelos' : ' modelo') + ' · entrada a partir de ' + apRs(min) + '</small></span>' + (n ? '<span class="cs-ff-n">' + n + '</span>' : '') + '<i class="bi bi-chevron-right"></i></button>';
-            }).join('');
-            h += '<div class="cs-sh-lab">Fora da lista</div><button type="button" class="cs-ff fora" data-act="pp-fam" data-ctx="f" data-fam="outro"><span class="cs-sh-t"><b>Outro produto</b><small>Vai para o gestor</small></span><i class="bi bi-chevron-right"></i></button>';
+        var termo = _fTermo.replace(/\s+/g, ' ').trim(), alvo = semAcentoBusca(termo).split(' ').filter(Boolean), ja = {}, h = '';
+        var lib = (_aps || []).filter(function (a) {
+            if (!a.ativo) return false;
+            var n = semAcentoBusca(a.nome); return alvo.every(function (t) { return n.indexOf(t) !== -1; });
+        }).sort(function (x, y) { return (Number(x.entrada) || 0) - (Number(y.entrada) || 0); });
+        if (!termo) _ppSel.f.filter(function (x) { return !fApDe(x); }).forEach(function (x) { ja[pedNorm(x.nome)] = 1; h += fLinhaSel(x); });
+        lib.forEach(function (a) { ja[pedNorm(a.nome)] = 1; h += fLinha(a.nome, fSub(a), ppTem('f', a.nome), ppSemEstoque(a.nome), false, a.id); });
+        if (termo.length >= 2) {
+            (buscarCatalogo(termo) || []).filter(function (p) { return !ja[pedNorm(p.nome)]; }).slice(0, 8).forEach(function (p) { ja[pedNorm(p.nome)] = 1; h += fLinha(p.nome, 'Fora da lista · vai para o gestor', ppTem('f', p.nome), p.sem && ppDev(), true, null); });
+            if (!ja[pedNorm(termo)]) h += fLinha(termo, 'Usar este nome mesmo assim · vai para o gestor', ppTem('f', termo), false, true, null);
         }
+        if (!h) h = _aps ? '<div class="cs-sh-vz">Nenhum aparelho na lista. Busque pelo nome.</div>' : '<div class="cs-sh-vz">Carregando a lista...</div>';
         box.innerHTML = h;
+    }
+    function fResumoProd() {
+        var n = _ppSel.f.length;
+        return _fModo === 'aprova' ? 'Ver o que aprova' : n ? n + (n > 1 ? ' produtos escolhidos' : ' produto escolhido') : 'Escolher produto';
     }
     function fRender() {
-        var fm = el('cs_form'); if (fm) fm.setAttribute('data-p', _fPasso);
-        var q = _fPasso === 1 ? (_fFam === 'outro' ? 'Outro produto' : _fFam ? (_fFam === 'oa' ? 'Outros aparelhos' : 'iPhone ' + _fFam) : 'O que o cliente quer?') : _fPasso === 2 ? 'Documentos do cliente' : 'Confere e manda';
-        var sub = _fPasso === 1 ? (_fFam === 'outro' ? 'Escreva o nome. Quem decide é o gestor.' : _fFam ? 'Toque para marcar. Pode marcar mais de um.' : 'Escolha a família do aparelho ou busque pelo nome.') : _fPasso === 2 ? 'O comprovante de renda é obrigatório. RG ou CNH é opcional.' : 'Tudo certo? Toque em Analisar crédito.';
-        var t = el('cs_wz_q'); if (t) t.textContent = q;
-        t = el('cs_wz_sub'); if (t) t.textContent = sub;
-        t = el('cs_wz_pn'); if (t) t.textContent = 'Passo ' + _fPasso + ' de 3';
-        t = el('cs_wz_bk'); if (t) t.hidden = _fPasso === 1 && !_fFam;
-        var pr = fm && fm.querySelectorAll('.cs-wz-prog i'); if (pr) for (var i = 0; i < pr.length; i++) pr[i].classList.toggle('on', i < _fPasso);
+        var r = el('cs_prod_res'); if (r) r.textContent = fResumoProd();
+        var row = el('cs_prod_row'), pan = el('cs_prod_pan'), ab = !!_fAbre.p;
+        if (row) { row.classList.toggle('open', ab); row.setAttribute('aria-expanded', ab ? 'true' : 'false'); }
+        if (pan) pan.classList.toggle('on', ab);
         var box = el('cs_pp_top_f');
-        if (box) {
-            if (_fPasso !== 1) box.innerHTML = '';
-            else {
-                box.innerHTML = _fFam === 'outro' ? '<input id="cs_f_o" class="cs-in" type="text" autocomplete="off" maxlength="80" placeholder="Ex.: Redmi Note 14 Pro 256GB" aria-label="Nome do produto"><button type="button" class="cs-btn cs-btn-pri" data-act="pp-addo" data-ctx="f">Adicionar</button><div class="cs-f-l" id="cs_f_l"></div>'
-                    : _fFam ? '<div class="cs-f-l" id="cs_f_l"></div>'
-                    : '<div class="cs-f-sch"><i class="bi bi-search"></i><input id="cs_f_q" class="cs-in" type="text" autocomplete="off" maxlength="80" placeholder="Buscar modelo ou produto" aria-label="Buscar produto" value="' + esc(_fTermo) + '"></div><div class="cs-f-l" id="cs_f_l"></div>';
-                fLista();
-            }
-        }
-        fResumo(); renderRascunho();
+        if (box && ab) {
+            var esp = _fModo === 'esp';
+            box.innerHTML =
+                '<button type="button" class="cs-opt' + (esp ? '' : ' on') + '" data-act="pp-modo" data-ctx="f" data-modo="aprova"><span class="cs-rd"></span><span class="cs-sh-t"><b>Ver o que aprova</b><small>Não escolho agora. O sistema mostra o que cabe na renda.</small></span></button>' +
+                '<button type="button" class="cs-opt' + (esp ? ' on' : '') + '" data-act="pp-modo" data-ctx="f" data-modo="esp"><span class="cs-rd"></span><span class="cs-sh-t"><b>Produto específico</b><small>Cliente já sabe qual quer.</small></span></button>' +
+                (esp ? '<div class="cs-f-sch"><i class="bi bi-search"></i><input id="cs_f_q" class="cs-in cs-in-f" type="text" autocomplete="off" maxlength="80" placeholder="Buscar: 14 pro, 256, seminovo…" aria-label="Buscar produto" value="' + esc(_fTermo) + '"></div><div class="cs-f-l" id="cs_f_l"></div>' : '');
+            if (esp) fLista();
+        } else if (box) box.innerHTML = '';
+        fWppRender(); renderRascunho();
     }
-    function fResumo() {
-        var box = el('cs_wz_sum'); if (!box || _fPasso !== 3) return;
-        var h = '<div class="cs-sh-lab">Produto</div>' + _ppSel.f.map(function (x) {
-            var lib = pedSituacao(x.nome, x.apId, 0).st === 'lista', esg = lib && ppSemEstoque(x.nome);
-            return '<div class="cs-wz-s' + (esg ? ' esgotado' : '') + '"><span class="cs-sh-t"><b>' + esc(x.nome) + '</b><small>' + (esg ? 'Sem estoque · ' : '') + (lib ? 'Na lista' : 'Fora da lista · vai para o gestor') + '</small></span></div>';
-        }).join('') + '<button type="button" class="cs-wz-ed" data-act="pp-passo" data-ctx="f" data-p="1">Trocar produto</button>' +
-            '<div class="cs-sh-lab">Documentos</div><div class="cs-wz-s"><span class="cs-sh-t"><b>Comprovante de renda</b><small>' + (_docsId.length ? '+ RG ou CNH' : 'Sem RG ou CNH') + '</small></span><button type="button" class="cs-wz-ed" data-act="pp-passo" data-ctx="f" data-p="2">Trocar</button></div>';
-        box.innerHTML = h;
+    function fWppRender() {
+        var ab = !!_fAbre.w, row = el('cs_wpp_row'), pan = el('cs_wpp_pan'), t = el('cs_tel'), r = el('cs_wpp_res');
+        if (row) { row.classList.toggle('open', ab); row.setAttribute('aria-expanded', ab ? 'true' : 'false'); }
+        if (pan) pan.classList.toggle('on', ab);
+        if (r) r.textContent = t && t.value.trim() ? t.value.trim() : 'Opcional';
     }
-    function fIr(p) {
-        _fPasso = p;
-        fRender();
-        var fm = el('cs_form'), cb = fm && fm.parentNode; if (cb) cb.scrollTop = 0;
+    function fInput(e) {
+        if (e.target.id === 'cs_f_q') { _fTermo = e.target.value; fLista(); }
+        else if (e.target.id === 'cs_tel') fWppRender();
     }
-    function fAtualizarNav() {
-        var b = el('cs_wz_next'); if (!b) return;
-        if (_fPasso === 1) { var n = _ppSel.f.length; b.disabled = !n; b.textContent = n ? 'Continuar · ' + n + (n > 1 ? ' escolhidos' : ' escolhido') : 'Escolha um produto'; }
-        else if (_fPasso === 2) { var ok = _docsRend.length > 0; b.disabled = !ok || _enviando > 0; b.textContent = _enviando > 0 ? 'Lendo os arquivos...' : ok ? 'Continuar' : 'Falta o comprovante de renda'; }
-    }
-    function fAdicionarOutro() {
-        var i = el('cs_f_o'), v = i ? i.value.replace(/\s+/g, ' ').trim() : '';
-        if (v.length < 2) return;
-        if (ppAdicionar('f', v, null)) { i.value = ''; fLista(); renderRascunho(); }
-    }
-    function fInput(e) { if (e.target.id === 'cs_f_q') { _fTermo = e.target.value; fLista(); } }
-    function fTecla(e) { if (e.key === 'Enter' && e.target.id === 'cs_f_o') { e.preventDefault(); fAdicionarOutro(); } }
     function fAcao(a, b) {
-        if (a === 'pp-fam') { _fFam = b.getAttribute('data-fam'); fIr(1); }
-        else if (a === 'pp-pick') { if (ppAlternar('f', b.getAttribute('data-nome'), b.getAttribute('data-id') || null)) { fLista(); renderRascunho(); } }
-        else if (a === 'pp-addo') fAdicionarOutro();
-        else if (a === 'pp-back') { if (_fPasso === 1) { _fFam = null; fIr(1); } else fIr(_fPasso - 1); }
-        else if (a === 'pp-next') { if (_fPasso < 3) fIr(_fPasso + 1); }
-        else if (a === 'pp-passo') { _fFam = null; fIr(parseInt(b.getAttribute('data-p'), 10) || 1); }
+        if (a === 'pp-x') { var k = b.getAttribute('data-x'); _fAbre[k] = !_fAbre[k]; fRender(); if (k === 'w' && _fAbre.w) { var t = el('cs_tel'); if (t) setTimeout(function () { t.focus(); }, 50); } }
+        else if (a === 'pp-modo') { _fModo = b.getAttribute('data-modo'); fRender(); }
+        else if (a === 'pp-pick') { if (ppAlternar('f', b.getAttribute('data-nome'), b.getAttribute('data-id') || null)) { fLista(); var r = el('cs_prod_res'); if (r) r.textContent = fResumoProd(); renderRascunho(); } }
     }
 
     function ppAtualizarBotao(ctx) {
@@ -7934,7 +7903,7 @@
         pedRender();
         var body = el('cs_ped_body'); if (body) body.scrollTop = 0;
         atualizarBadge(); renderLista();
-        if (restrito()) apCarregar(false).then(function () { if (_pedKey === key) ppTop('p'); });
+        if (restrito()) apCarregar(false).then(function () { if (_pedKey === key) { if (_ped[key]) ppTop('p'); else pedRender(); } });
     }
     function pedFechar() {
         var ov = el('cs_ped_ov'); if (ov) ov.classList.remove('active');
@@ -7957,13 +7926,30 @@
         else { if (ss) ss.textContent = 'Produtos do cliente'; body.innerHTML = pedHtmlVendedor(p); ppTop('p'); ppAtualizarBotao('p'); }
     }
 
+    // Analise feita em "Ver o que aprova" (sem pedido): lista o que a renda do cliente libera, por familia
+    function pedLiberadosHtml(renda) {
+        var h = '';
+        fFamilias().forEach(function (g) {
+            var l = g.l.filter(function (a) { return pedSituacao(a.nome, a.id, renda).st === 'lista'; });
+            if (!l.length) return;
+            h += '<div class="cs-sh-lab">' + g.nome + ' · ' + l.length + '</div>' + l.map(function (a) {
+                var sem = ppSemEstoque(a.nome);
+                return '<div class="cs-lib' + (sem ? ' esgotado' : '') + '"><b>' + esc(a.nome) + '</b><small>' + (sem ? 'Sem estoque · ' : '') + fSub(a) + '</small></div>';
+            }).join('');
+        });
+        if (!h) return '<div class="cs-card cs-g-lib"><div class="cs-up-h"><i class="bi bi-info-circle"></i><b>Nenhum modelo da lista para essa renda</b></div><div class="cs-hint left">Peça um produto abaixo: ele vai para o gestor.</div></div>';
+        return '<div class="cs-card cs-g-lib"><div class="cs-up-h"><i class="bi bi-check2-circle"></i><b>Liberados para essa renda</b></div><div class="cs-hint left">Renda considerada: ' + apRs(renda) + '</div>' + h + '</div>';
+    }
     function pedHtmlVendedor(p) {
         var h = '', prods = p ? pedProdutos(p) : [], ag = p ? pedAguardando(p) : [];
-        if (p && p.fase === 'ativo' && p.nota != null) {
-            var nt = Number(p.nota) || 0, corV = nt >= 60 ? 'ok' : nt > NOTA_REPROVA ? 'warn' : 'bad', fx = { FORTE: 'Forte', MEDIO: 'Médio', FRACO: 'Fraco' }[riscoPorNota(nt).risco];
+        var lib = !p && _pedMeta && _pedMeta.renda > 0 && _pedMeta.nota != null && Number(_pedMeta.nota) > NOTA_REPROVA ? _pedMeta : null;
+        var src = p && p.fase === 'ativo' && p.nota != null ? p : lib;
+        if (src) {
+            var nt = Number(src.nota) || 0, corV = nt >= 60 ? 'ok' : nt > NOTA_REPROVA ? 'warn' : 'bad', fx = { FORTE: 'Forte', MEDIO: 'Médio', FRACO: 'Fraco' }[riscoPorNota(nt).risco];
             h += '<div class="cs-card cs-g-sum"><div class="cs-g-sum-n"><div><span>Nota</span><b class="' + corV + '">' + nt + '</b></div><div class="w"><span>Perfil</span><b>' + fx + '</b></div></div>' +
-                (nt > NOTA_REPROVA ? '<span class="cs-g-note"><b>Aprovado — pode vender</b></span>' : '') + (p.resumo ? '<span class="cs-g-note">' + esc(p.resumo) + '</span>' : '') + '</div>';
+                (nt > NOTA_REPROVA ? '<span class="cs-g-note"><b>Aprovado — pode vender</b></span>' : '') + (src.resumo ? '<span class="cs-g-note">' + esc(src.resumo) + '</span>' : '') + '</div>';
         }
+        if (lib) h += pedLiberadosHtml(Number(lib.renda));
         if (p && p.fase === 'analisando') {
             h += '<div class="cs-g-banner warn"><i class="bi bi-hourglass-split"></i><div><b>Analisando</b><span>Os produtos entram na avaliação assim que a análise terminar.</span></div></div>';
         } else if (ag.length) {
@@ -7993,7 +7979,7 @@
                 '<button type="button" class="cs-btn cs-btn-ghost" data-act="ped-wpp"><i class="bi bi-whatsapp"></i> WhatsApp</button></div></div>';
         }
         if (!prods.length || _pedAddAberto) {
-            h += '<div class="cs-card cs-g-add"><div class="cs-up-h"><i class="bi bi-phone"></i><b>' + (prods.length ? 'Outro produto' : 'Qual produto o cliente quer?') + '</b></div>' +
+            h += '<div class="cs-card cs-g-add"><div class="cs-up-h"><i class="bi bi-phone"></i><b>' + (prods.length || lib ? 'Outro produto' : 'Qual produto o cliente quer?') + '</b></div>' +
                 '<div class="cs-hint left">Produto da lista responde sozinho. Os outros vão para o gestor.</div>' + ppHtml('p') +
                 '<button type="button" class="cs-btn cs-btn-pri" id="cs_ped_enviar" data-act="ped-enviar" disabled><i class="bi bi-check2-circle"></i> Enviar pedido</button>' +
                 (prods.length ? '<button type="button" class="cs-link" data-act="ped-addfechar">Fechar</button>' : '') + '</div>';
