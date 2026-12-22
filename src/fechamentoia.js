@@ -410,7 +410,9 @@ const semEmoji = t => String(t == null ? '' : t).replace(/[\p{Extended_Pictograp
 const condDe = nome => (/semi ?novo/i.test(nome) ? 'Seminovo' : /novo|lacrad/i.test(nome) ? 'Novo / Lacrado' : '');
 const produtoPorId = id => (window.products || []).find(x => String(x.id) === String(id));
 const gdAtivo = () => ehDev() && lsGet(GD_SW) !== '0';
-const resolvido = i => !!(i.prod && i.prod.id && i.prod.valor > 0);
+// pronto = tem custo e é do CTW, ou é avulso (fora do estoque: capinha, película, cabo, serviço)
+const resolvido = i => !!(i.prod && (i.prod.id || i.prod.manual) && i.prod.valor > 0);
+const prodAvulso = nome => ({ nome: semEmoji(nome), id: null, valor: 0, manual: true, duvida: false, lido: nome });
 const nomeBusca = p => String(p.nome || '');
 const nomeCartao = i => semEmoji(i.prod.nome).trim().replace(/[\s-]*\b(semi ?novo|novo|nova|lacrad[oa]|usad[oa]|vitrine|open ?box)\s*$/i, '').trim();   // no cartão a condição já aparece nos botões: o nome fica curto   // na busca o emoji do CTW fica (ajuda a achar); no cartão e no documento ele sai
 
@@ -476,7 +478,7 @@ function gdRestaurar() {
     const E = novoG();
     E.cli = Object.assign(CLI0(), s.cli || {}); E.dias = gdDiasOk(s.dias) ? s.dias : E.dias; E.dataVenda = /^\d{4}-\d{2}-\d{2}$/.test(s.dataVenda || '') ? s.dataVenda : '';
     E.itens = s.itens.map(i => ({ id: i.id, nome: i.nome || '', qtd: Math.max(1, parseInt(i.qtd, 10) || 1), cond: CONDS.includes(i.cond) ? i.cond : '', cor: i.cor || '', obs: i.obs || '',
-        prod: i.prod && i.prod.id ? i.prod : null, sug: (i.sug || []).map(produtoPorId).filter(Boolean), q: '', edCusto: false }));
+        prod: i.prod && (i.prod.id || i.prod.manual) ? i.prod : null, sug: (i.sug || []).map(produtoPorId).filter(Boolean), q: '', edCusto: false }));
     E.pag = s.pag; E.seq = Math.max(Number(s.seq) || 0, ...E.itens.map(i => i.id || 0), ...E.pag.map(l => l.id || 0));
     if (gdVazio(E)) return null;
     E.aviso = 'Recuperei o que você já tinha preenchido.';
@@ -603,6 +605,7 @@ function gdCliente() {
 }
 
 const gdOpcoes = (lista, attr) => lista.map(p => `<button class="gd-op" type="button" ${attr}="${esc(p.id)}"><span>${esc(nomeBusca(p))}</span><small>custo ${brl(parseFloat(p.valor) || 0)}</small></button>`).join('');
+const gdBotaoAvulso = i => `<button class="gd-add" type="button" data-gd="avulso" data-id="${i.id}">${ico('plus')} Não é do estoque: usar “${esc(semEmoji(i.nome))}”</button>`;
 const gdBusca = txt => (String(txt || '').trim() ? buscarProdutos(txt, 5) : []);
 
 function gdItem(i) {
@@ -612,27 +615,31 @@ function gdItem(i) {
           <p class="gd-was">Cor, quantidade, condição e observação continuam como estão.</p>
           <div class="gd-sw">${ico('search')}<input class="gd-in" data-f="pbusca" data-id="${i.id}" placeholder="Buscar o produto certo no CTW" autocomplete="off" value="${esc(i.q || '')}" aria-label="Buscar produto no CTW"></div>
           <div class="gd-res" id="gdps-${i.id}">${gdOpcoes(gdBusca(i.q), `data-gd="pick" data-id="${i.id}" data-pid`)}</div>
+          ${i.prod.id ? gdBotaoAvulso(i) : ''}
           <button class="gd-lk full" type="button" data-gd="trocx" data-id="${i.id}">Cancelar</button></div>`;
     }
     if (!resolvido(i)) {
-        if (i.prod && i.prod.id) {                          // ligado ao CTW, mas sem valor lá: o custo precisa ser informado
-            return `<div class="gd-card pr"><div class="gd-ih"><div class="gd-nm"><span class="gd-need">Sem valor no CTW</span><b>${esc(semEmoji(i.prod.nome))}</b></div>${rm}</div>
-              <p class="gd-was">Este produto está sem valor no CTW. Informe quanto ele custa.</p>
-              <div class="gd-ed"><input class="gd-in" id="gdcv-${i.id}" data-money inputmode="decimal" placeholder="Custo (R$)" autocomplete="off" aria-label="Custo do produto"><button type="button" data-gd="custook" data-id="${i.id}">OK</button></div></div>`;
+        if (i.prod) {                                       // produto escolhido, falta o custo (sem valor no CTW, ou avulso)
+            const doCtw = !!i.prod.id;
+            return `<div class="gd-card pr"><div class="gd-ih"><div class="gd-nm"><span class="gd-need">${doCtw ? 'Sem valor no CTW' : 'Fora do estoque'}</span><b>${esc(semEmoji(i.prod.nome))}</b></div>${rm}</div>
+              <p class="gd-was">${doCtw ? 'Este produto está sem valor no CTW. Informe quanto ele custa.' : 'Informe quanto este item custou para você.'}</p>
+              <div class="gd-ed"><input class="gd-in" id="gdcv-${i.id}" data-money inputmode="decimal" placeholder="Custo (R$)" autocomplete="off" aria-label="Custo do produto"><button type="button" data-gd="custook" data-id="${i.id}">OK</button></div>
+              ${doCtw ? '' : `<button class="gd-lk full" type="button" data-gd="buscarctw" data-id="${i.id}">Buscar no estoque</button>`}</div>`;
         }
         const sug = (i.sug || []).map((p, k) => `<button class="gd-op${k === 0 ? ' mais' : ''}" type="button" data-gd="pick" data-id="${i.id}" data-pid="${esc(p.id)}"><span>${k === 0 ? '<i class="gd-tag">Mais provável</i>' : ''}${esc(nomeBusca(p))}</span><small>custo ${brl(parseFloat(p.valor) || 0)}</small></button>`).join('');
         return `<div class="gd-card pr"><div class="gd-ih"><div class="gd-nm"><span class="gd-need">Precisa de você</span></div>${rm}</div>
           <p class="gd-q">Qual é este produto?</p><p class="gd-was">Veio escrito: <b>${esc(i.nome)}</b></p>
           ${sug ? `<div class="gd-res">${sug}</div>` : '<p class="gd-was">Não achei nenhum parecido no CTW. Busque abaixo.</p>'}
           <div class="gd-sw">${ico('search')}<input class="gd-in" data-f="pbusca" data-id="${i.id}" placeholder="${sug ? 'Nenhum desses? Buscar outro' : 'Buscar no CTW'}" autocomplete="off" value="${esc(i.q || '')}" aria-label="Buscar produto no CTW"></div>
-          <div class="gd-res" id="gdps-${i.id}">${gdOpcoes(gdBusca(i.q), `data-gd="pick" data-id="${i.id}" data-pid`)}</div></div>`;
+          <div class="gd-res" id="gdps-${i.id}">${gdOpcoes(gdBusca(i.q), `data-gd="pick" data-id="${i.id}" data-pid`)}</div>
+          ${gdBotaoAvulso(i)}</div>`;
     }
     const p = i.prod, mud = p.hoje != null && p.hoje !== p.valor;
     const veio = i.nome && chaveAlias(i.nome) !== chaveAlias(p.nome) ? ` · veio: ${esc(i.nome)}` : '';
     const custo = i.edCusto
         ? `<div class="gd-ed"><input class="gd-in" id="gdcv-${i.id}" data-money inputmode="decimal" placeholder="Custo do dia (R$)" autocomplete="off" value="${esc(fmtIn(p.valor))}" aria-label="Custo do dia"><button type="button" data-gd="custook" data-id="${i.id}">OK</button><button type="button" class="g" data-gd="custox" data-id="${i.id}">Cancelar</button></div>`
-        : `<div class="gd-row"><span class="gd-l">${mud ? `Custo do dia <small>(CTW ${brl(p.hoje)})</small>` : 'Custo no CTW'}</span><button class="gd-cb" type="button" data-gd="custo" data-id="${i.id}" aria-label="Mudar o custo">${brl(p.valor)} <i class="bi bi-pencil-fill"></i></button></div>`;
-    return `<div class="gd-card"><div class="gd-ih"><span class="gd-ck">${ico('ok')}</span><span class="gd-tg">Produto do CTW</span><div class="gd-ibs"><button class="gd-ib" type="button" data-gd="troc" data-id="${i.id}" aria-label="Trocar produto">${ico('swap')}</button>${rm}</div></div>
+        : `<div class="gd-row"><span class="gd-l">${mud ? `Custo do dia <small>(CTW ${brl(p.hoje)})</small>` : p.id ? 'Custo no CTW' : 'Custo'}</span><button class="gd-cb" type="button" data-gd="custo" data-id="${i.id}" aria-label="Mudar o custo">${brl(p.valor)} <i class="bi bi-pencil-fill"></i></button></div>`;
+    return `<div class="gd-card"><div class="gd-ih"><span class="gd-ck">${ico('ok')}</span><span class="gd-tg">${p.id ? 'Produto do CTW' : 'Fora do estoque'}</span><div class="gd-ibs"><button class="gd-ib" type="button" data-gd="troc" data-id="${i.id}" aria-label="Trocar produto">${ico('swap')}</button>${rm}</div></div>
       <div class="gd-nm gd-nmf"><b>${esc(nomeCartao(i))}</b>${veio ? `<small>${veio.slice(3)}</small>` : ''}</div>
       ${gdSeg('cond', CONDS.map(c => [c, c]), i.cond, ` data-id="${i.id}"`, ' c2')}
       ${custo}
@@ -1044,7 +1051,7 @@ function gdAplicarZap(d) {
 
 // Mesmo produto do CTW na mesma condição vira quantidade (não uma linha nova)
 function gdPutItem(o) {
-    const igual = o.prod && G.itens.find(i => i.prod && i.prod.id === o.prod.id && (i.cond || '') === (o.cond || '') && !i.cor && !i.obs && !o.cor && !o.obs);
+    const igual = o.prod && o.prod.id && G.itens.find(i => i.prod && i.prod.id === o.prod.id && (i.cond || '') === (o.cond || '') && !i.cor && !i.obs && !o.cor && !o.obs);
     if (igual) { igual.qtd = Math.min(99, igual.qtd + o.qtd); return igual; }
     const it = Object.assign({ id: ++G.seq, q: '', edCusto: false, sug: [] }, o);
     G.itens.push(it);
@@ -1093,9 +1100,17 @@ function gdClique(e) {
         const lido = String(G.busca || '').trim();
         if (!lido) { const q = GO.querySelector('#gdBq'); if (q) q.focus(); return; }
         const r = interpretar(lido);
-        gdPutItem({ nome: semEmoji(lido), qtd: 1, cond: condDe(lido) || CONDS[0], cor: '', obs: '', prod: r.prod, sug: r.sug });
-        G.busca = ''; G.aviso = ''; return gdRender(true);
+        const fora = !r.prod && !r.sug.length;              // nada parecido no estoque: entra como avulso e só pede o custo
+        const novo = gdPutItem({ nome: semEmoji(lido), qtd: 1, cond: condDe(lido) || (fora ? '' : CONDS[0]), cor: '', obs: '', prod: fora ? prodAvulso(lido) : r.prod, sug: r.sug });
+        G.busca = ''; G.aviso = ''; gdRender(true);
+        if (fora) { const c = GO.querySelector('#gdcv-' + novo.id); if (c) c.focus(); }
+        return;
     }
+    if (a === 'avulso' && it) {
+        it.prod = prodAvulso(it.nome); it.cond = condDe(it.nome); it.sug = []; it.q = ''; it.trocando = false; it.edCusto = false; G.aviso = '';
+        gdRender(true); const c = GO.querySelector('#gdcv-' + it.id); if (c) c.focus(); return;
+    }
+    if (a === 'buscarctw' && it) { it.prod = null; return gdRender(true); }
     if (a === 'addpag') return gdAbrirPag(0, 0);
     if (a === 'fotoc' || a === 'fotog') { const f = GO.querySelector(a === 'fotoc' ? '#gdFc' : '#gdFg'); if (f) f.click(); return; }
     if (a === 'fotox') { G.foto = null; return gdRender(true); }
@@ -1301,14 +1316,15 @@ function gdItensDaEdicao(E, doc, rec) {
             if (!m && linhas[n] && !usadas.has(n)) { usadas.add(n); m = meta(linhas[n]); }
             m = m || { cond: '', cor: '', obs: '' };
             const lido = String(p.lido || p.nome || '');
-            const r = p.id ? { sug: [] } : interpretar(lido);              // produto sem vínculo no registro: a pessoa escolhe de novo
+            const avulso = !p.id && !!p.manual && Number(p.valor) > 0;
+            const r = p.id || avulso ? { sug: [] } : interpretar(lido);              // produto sem vínculo no registro: a pessoa escolhe de novo
             return novo({ nome: lido, qtd: qtd(p.qtd), cond: m.cond, cor: m.cor, obs: m.obs, sug: r.sug,
-                prod: p.id ? { nome: p.nome, id: p.id, valor: Number(p.valor) || 0, manual: !!p.manual, duvida: false, lido, hoje: p.hoje != null ? Number(p.hoje) : undefined } : null });
+                prod: p.id ? { nome: p.nome, id: p.id, valor: Number(p.valor) || 0, manual: !!p.manual, duvida: false, lido, hoje: p.hoje != null ? Number(p.hoje) : undefined } : avulso ? Object.assign(prodAvulso(p.nome || lido), { valor: Number(p.valor) }) : null });
         });
     }
     return linhas.map(l => {
         const m = meta(l), nome = String(l.nome || '').replace(EDIT_COND, '').trim(), cp = l.ctw && l.ctw.id ? produtoPorId(l.ctw.id) : null;
-        const r = cp ? { prod: paraProd(cp, nome), sug: [] } : interpretar(nome);
+        const r = cp ? { prod: paraProd(cp, nome), sug: [] } : l.ctw && !l.ctw.id ? { prod: prodAvulso(nome), sug: [] } : interpretar(nome);
         return novo({ nome, qtd: qtd(l.qtd), cond: m.cond, cor: m.cor, obs: m.obs, prod: r.prod, sug: r.sug });
     });
 }
@@ -1782,7 +1798,7 @@ function htmlResumoHist(R) {
 
 function htmlPainelHist(doc, rec) {
     if (!rec) {
-        const novo = (doc.items || []).filter(i => i && !i.isSituation).every(i => i.ctw);
+        const novo = (doc.items || []).filter(i => i && !i.isSituation).every(i => i.ctw && i.ctw.id);
         return novo
             ? '<p>O pagamento não foi detalhado nesta garantia. O produto do CTW já está vinculado: falta só informar como foi pago.</p><button type="button" class="ps-btn" data-liq="abrir">Informar pagamento</button>'
             : '<p>Garantia anterior ao líquido automático: o app não sabe qual produto do CTW nem como foi pago.</p><button type="button" class="ps-btn" data-liq="abrir">Informar produto e pagamento</button>';
