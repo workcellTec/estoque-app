@@ -1,7 +1,7 @@
 // sw.js — Central Workcell
 // Arquivo deve ficar na raiz do repositório (mesma pasta do index.html)
 
-const CACHE = 'ctw-424'; // Taxas > Por aparelho (dev): layout compacto, gaveta de maquininhas com padrão, valor a mais sempre visível, coluna Cai, olho (segurar 1 s)
+const CACHE = 'ctw-425'; // CreditoScan: Falta avisar o cliente (marca no pedido, vale em todos os aparelhos) e texto de reprovação
 
 // Arquivos do próprio app: baixados na instalação para o app abrir offline.
 const ARQUIVOS_DO_APP = [

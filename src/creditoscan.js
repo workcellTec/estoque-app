@@ -3458,10 +3458,11 @@
         var box = el('cs_lista'); if (!box) return;
         var andam = _jobs.filter(function (j) { return j.estado !== 'pronta' && passaFiltro(j.usuario); });
         var noServidor = filaItensTela().filter(function (a) { return passaFiltro(a.usuario); });
-        var prontas = prontasDeHoje();
-        var nTab = andam.length + noServidor.filter(function (a) { return a.estado !== 'pronta'; }).length + _jobs.filter(function (j) { return j.estado === 'pronta' && ehNovaJob(j) && passaFiltro(j.usuario); }).length + hojeSemSessao(true).filter(ehNovaHoje).length, tn = el('cs_tab_n');
+        var prontas = prontasDeHoje(), avisos = pedAvisos();
+        var nTab = andam.length + noServidor.filter(function (a) { return a.estado !== 'pronta'; }).length + _jobs.filter(function (j) { return j.estado === 'pronta' && ehNovaJob(j) && passaFiltro(j.usuario); }).length + hojeSemSessao(true).filter(ehNovaHoje).length + avisos.length, tn = el('cs_tab_n');
         if (tn) { tn.textContent = nTab || ''; tn.classList.toggle('cs-h', !nTab); }
         var html = filaAvisoHtml() + filtroHtml();
+        if (avisos.length) html += '<div class="cs-sec-h cs-sec-aviso"><span>Falta avisar o cliente</span><em>' + avisos.length + '</em></div>' + avisos.map(cardAviso).join('');
         if (andam.length || noServidor.length) {
             html += '<div class="cs-sec-h"><span>Em andamento</span><em>' + (andam.length + noServidor.length) + '</em></div>' +
                 andam.map(cardAndamento).join('') + noServidor.map(cardServidor).join('');
@@ -3605,6 +3606,7 @@
         if (b.getAttribute('data-act') === 'filtro') { lsGravar(FILTRO_LS, b.getAttribute('data-v') === 'todos' ? 'todos' : 'meus'); renderLista(); return; }
         var sid = b.getAttribute('data-sid');
         if (sid) { filaAcaoLista(b.getAttribute('data-act'), sid); return; }   // analise que esta no servidor
+        if (b.getAttribute('data-act') === 'abrir-ped') { pedAbrir(b.getAttribute('data-hid')); return; }
         if (b.getAttribute('data-act') === 'abrir-h') { hojeAbrir(b.getAttribute('data-hid')); return; }   // pronta de hoje que veio do historico
         var j = jobPorId(b.getAttribute('data-id')); if (!j) return;
         var a = b.getAttribute('data-act');
@@ -3625,7 +3627,7 @@
                 var b = e.target.closest('[data-bact]'); if (!b) return;
                 var j = jobPorId(b.getAttribute('data-id'));
                 var a = b.getAttribute('data-bact');
-                if (a === 'pver') { var bid = b.getAttribute('data-id'); removerBanner(bid); if (veTudo()) { var jaAb = el('cs_ov') && el('cs_ov').classList.contains('active'); openOverlay(); _filaRaiz = !jaAb; _pedAba = 'pend'; el('cs_fila_ov').classList.add('active'); filaRender(); var pk = bid.slice(2); if (_ped[pk]) pedAbrir(pk); } else pedAbrir(bid.slice(2)); return; }
+                if (a === 'pver') { var bid = b.getAttribute('data-id'); removerBanner(bid); if (bid === 'p:lembrete') { openOverlay(); _formAberto = false; aplicarForm(); } else if (veTudo()) { var jaAb = el('cs_ov') && el('cs_ov').classList.contains('active'); openOverlay(); _filaRaiz = !jaAb; _pedAba = 'pend'; el('cs_fila_ov').classList.add('active'); filaRender(); var pk = bid.slice(2); if (_ped[pk]) pedAbrir(pk); } else pedAbrir(bid.slice(2)); return; }
                 if (a === 'x') { removerBanner(b.getAttribute('data-id')); return; }
                 if (!j) { removerBanner(b.getAttribute('data-id')); return; }
                 removerBanner(j.id);
@@ -5515,10 +5517,10 @@
     function hojeNaoVistas() { return hojeSemSessao(false).filter(ehNovaHoje).length; }
     // "Nova" = ainda nao aberta, e minha, aprovada (reprovada nao tem o que fazer) e com atividade nas ultimas 24 h. So essas entram nos contadores.
     var NOVA_MS = 86400000;
-    function ehNovaHoje(it) { return ehMinha(it) && !hojeVisto(it.id) && it.decisao !== 'REPROVADO' && pedAtividade(it.id, it.ts) >= Date.now() - NOVA_MS; }
+    function ehNovaHoje(it) { return ehMinha(it) && !hojeVisto(it.id) && !pedPendeAviso(it.id) && it.decisao !== 'REPROVADO' && pedAtividade(it.id, it.ts) >= Date.now() - NOVA_MS; }
     function ehNovaJob(j) {
         var key = j.fbKey || (j.uid ? fbKeyDe(j.uid) : '');
-        return !j.visto && !(j.dados && j.dados.reprovado) && pedAtividade(key, j.tsFim || j.ts) >= Date.now() - NOVA_MS;
+        return !j.visto && !pedPendeAviso(key) && !(j.dados && j.dados.reprovado) && pedAtividade(key, j.tsFim || j.ts) >= Date.now() - NOVA_MS;
     }
 
     // Ultima atividade da analise: a resposta do gestor (se veio depois) ou o proprio envio. E por ela que a lista ordena e agrupa por dia.
@@ -5529,13 +5531,14 @@
         var ini = inicioJanela(), lista = [], usados = {};
         _jobs.forEach(function (j) {
             var key = j.fbKey || (j.uid ? fbKeyDe(j.uid) : ''), t = pedAtividade(key, j.tsFim || j.ts);
+            if (pedPendeAviso(key)) { usados[key] = 1; return; }   // ja esta no topo, em "Falta avisar"
             if (j.estado === 'pronta' && t >= ini && passaFiltro(j.usuario)) { lista.push({ t: t, html: cardPronta(j) }); if (key) usados[key] = 1; }
         });
-        hojeSemSessao(true).forEach(function (it) { lista.push({ t: pedAtividade(it.id, it.ts), html: cardHoje(it) }); usados[it.id] = 1; });
+        hojeSemSessao(true).forEach(function (it) { usados[it.id] = 1; if (!pedPendeAviso(it.id)) lista.push({ t: pedAtividade(it.id, it.ts), html: cardHoje(it) }); });
         // vendedor: pedido antigo que o gestor respondeu agora (a analise ja saiu da janela, mas a resposta e nova)
         if (restrito()) Object.keys(_ped).forEach(function (k) {
             var p = _ped[k];
-            if (usados[k] || !p || p.fase !== 'ativo' || !p.tsResp || p.tsResp < ini || !ehDono(p.vendedor) || !passaFiltro(p.vendedor)) return;
+            if (usados[k] || pedPendeAviso(k) || !p || p.fase !== 'ativo' || !p.tsResp || p.tsResp < ini || !ehDono(p.vendedor) || !passaFiltro(p.vendedor)) return;
             lista.push({ t: p.tsResp, html: cardRestrito({ key: k, nome: p.nome || 'Cliente', dono: p.vendedor || '', reprovado: false, nota: p.nota, extra: '', nova: false, act: 'abrir-h', attr: 'data-hid="' + esc(k) + '"' }) });
         });
         lista.sort(function (a, b) { return b.t - a.t; });
@@ -6423,6 +6426,7 @@
         '.cs-tel-res .cs-hint{text-align:left}',
         '.cs-ap-btns{display:flex;gap:8px}.cs-ap-btns .cs-btn{flex:1;white-space:nowrap}',
         '.cs-ap-btns .cs-btn:disabled{opacity:.45}',
+        '.cs-g-wpp .cs-ap-btns{flex-direction:column}.cs-g-wpp .cs-ap-btns .cs-btn{flex:none;width:100%;min-height:48px}.cs-sec-aviso{color:var(--cs-warn)}.cs-aviso{border-color:var(--cs-warn)}.cs-aviso .cs-job-sub{display:block}.cs-tag-avisar{font-size:11px;font-weight:700;background:var(--cs-warn);color:#241a02;border-radius:20px;padding:5px 12px;flex:none}.cs-avisado{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--cs-ok);font-size:12.5px;font-weight:600}' +
         '.cs-ap-foot{text-align:center;font-size:11.5px;color:var(--text-secondary)}',
         /* ── aparelhos liberados (configuracoes) ── */
         '.cs-apc-faixa{display:flex;justify-content:space-between;align-items:center;margin:8px 2px 0;font-size:13px;font-weight:700;text-align:left}',
@@ -7312,7 +7316,8 @@
     // Obs.: os perfis do app nao sao login de verdade; esconder nota/renda e uma regra de TELA.
     // ================================================================
     var PED_PATH = 'settings/creditoscanPedidos';
-    var PED_VISTO_LS = 'ctwCsPedVisto';
+    var AVISO_DESDE = Date.parse('2026-12-22T00:00:00-03:00');   // respostas anteriores a isso nao entram em "Falta avisar"
+    var AVISO_LEMBRETE_LS = 'ctwCsAvisoLembrete';
     var PED_MAX_PROD = 6;
     var _ped = {};              // chave da analise -> pedido (espelho do banco)
     var _pedLido = false;       // a primeira leitura do banco ja chegou
@@ -7366,17 +7371,28 @@
         return m >= 1440 ? 'bad' : m >= 60 ? 'warn' : 'ok';
     }
 
-    // ── "Nova" do vendedor: resposta do gestor que ele ainda nao abriu (lembrada no aparelho) ──
-    function pedVistoLer() { return lsLer(PED_VISTO_LS, {}); }
-    function pedMarcarVisto(key) {
-        var p = _ped[key]; if (!p || !p.tsResp) return;
-        var v = pedVistoLer(); v[key] = p.tsResp;
-        var ks = Object.keys(v); if (ks.length > 200) ks.slice(0, ks.length - 200).forEach(function (k) { delete v[k]; });
-        lsGravar(PED_VISTO_LS, v);
-    }
-    function pedNova(key) {
+    // ── "Falta avisar o cliente" ── o pedido guarda em "avisado" a hora da resposta que ja foi passada ao cliente (vale em todos os aparelhos).
+    // Resposta nova do gestor muda o tsResp e a pendencia volta.
+    function pedDoVendedor(p) { return pedAtivo(p) && pedRespGestor(p) && ehDono(p.vendedor); }
+    function pedPendeAviso(key) {
         var p = _ped[key];
-        return !!(p && p.tsResp && restrito() && ehDono(p.vendedor) && p.tsResp > (pedVistoLer()[key] || 0));
+        return !!(pedDoVendedor(p) && p.tsResp >= AVISO_DESDE && p.tsResp > (p.avisado || 0));
+    }
+    function pedAvisos() {
+        return Object.keys(_ped).filter(pedPendeAviso).sort(function (a, b) { return _ped[a].tsResp - _ped[b].tsResp; });
+    }
+    function pedMarcarAvisado(key, avisado) {
+        var p = _ped[key]; if (!pedDoVendedor(p)) return;
+        apFB().then(function (c) { return c.fb.set(c.fb.ref(c.db, PED_PATH + '/' + key + '/avisado'), avisado ? p.tsResp : null); })
+            .catch(function () { avisar('Não consegui salvar que o cliente foi avisado. Confira a internet.'); });
+    }
+    // Lembrete ao abrir o app: uma vez por dia
+    function pedLembrar() {
+        var ks = pedAvisos(), hoje = new Date().toDateString();
+        if (!usuarioAtual() || !ks.length || lsLer(AVISO_LEMBRETE_LS, '') === hoje) return;
+        lsGravar(AVISO_LEMBRETE_LS, hoje);
+        pedBanner('lembrete', 'vend', 'Falta avisar ' + (ks.length > 1 ? ks.length + ' clientes' : 'o cliente'),
+            ks.map(function (k) { return _ped[k].nome || 'Cliente'; }).join(', '), 'Ver');
     }
 
     // Situacao do pedido para o cartao da lista do vendedor
@@ -7537,6 +7553,7 @@
             });
             if (!aplicados) return;
             at.tsResp = now; at.tsAtual = now;
+            at.expira = now + HIST_DAYS * 86400000;   // os 30 dias recomecam a cada resposta: da tempo de avisar o cliente
             return at;
         });
         return { ok: !!(r && r.committed), conflitos: conflitos, aplicados: aplicados };
@@ -7555,7 +7572,7 @@
     function pedRecebeu(novo) {
         var antes = _ped, primeira = !_pedLido;
         _ped = novo; _pedLido = true;
-        if (primeira) { if (veTudo()) pedLimparExpirados(); }
+        if (primeira) { if (veTudo()) pedLimparExpirados(); pedLembrar(); }
         else pedAvisar(antes, novo);
         atualizarBadge(); renderLista();
         if (el('cs_fila_ov') && el('cs_fila_ov').classList.contains('active')) filaRender();
@@ -7618,10 +7635,17 @@
         lista.sort(function (a, b) { return b.t - a.t; });
         return lista;
     }
-    // Numero do selo: gestor = pedidos esperando; vendedor = respostas novas do gestor
-    function pedBadgeN() {
-        if (veTudo()) return pedPendentes().length;
-        return Object.keys(_ped).filter(pedNova).length;
+    // Numero do selo: clientes que faltam ser avisados; o gestor soma os pedidos esperando resposta
+    function pedBadgeN() { return (veTudo() ? pedPendentes().length : 0) + pedAvisos().length; }
+
+    function cardAviso(key) {
+        var p = _ped[key], prods = pedProdutos(p), ok = pedAprovados(p).length, neg = prods.some(function (x) { return x.estado === 'recusado'; });
+        var cls = ok ? 'ok' : 'bad', sit = ok ? (neg ? 'Aprovado em parte' : 'Aprovado pelo gestor') : 'Não aprovado pelo gestor';
+        return '<button type="button" class="cs-card cs-pronta cs-aviso" data-act="abrir-ped" data-hid="' + esc(key) + '">' +
+            '<span class="cs-ring-sm ' + cls + '">' + (Number(p.nota) > 0 ? Math.round(Number(p.nota)) : '<i class="bi bi-' + (ok ? 'check-lg' : 'x-lg') + '"></i>') + '</span>' +
+            '<span class="cs-job-info"><span class="cs-job-nome">' + esc(p.nome || 'Cliente') + '</span><span class="cs-job-sub ' + cls + '">' + sit + '</span>' +
+            '<span class="cs-job-sub mute">Gestor respondeu ' + pedEspera(p.tsResp) + (pedAguardando(p).length ? ' · falta outro produto' : '') + '</span></span>' +
+            '<span class="cs-tag-avisar">Avisar</span></button>';
     }
 
     // ── Cartao da lista para quem NAO ve a nota ──
@@ -7635,7 +7659,7 @@
             // o vendedor ve a nota das proprias analises; a cor e so do andamento do pedido (vermelho nao vai, amarelo com o gestor, verde com resposta, cinza processando)
             if (meu && Number(o.nota) > 0) anel = Math.round(Number(o.nota));
         }
-        var nova = meu && (o.nova || pedNova(o.key));
+        var nova = meu && o.nova;
         var info = '<span class="cs-ring-sm ' + c + '">' + anel + '</span>' +
             '<span class="cs-job-info"><span class="cs-job-nome">' + esc(o.nome) + tagUsuario(o.dono) + '</span><span class="cs-job-sub ' + cs + '">' + esc(sub) + '</span></span>';
         if (!meu) return '<div class="cs-card cs-pronta cs-ro">' + info + '</div>';
@@ -7885,17 +7909,33 @@
     }
     function pedMensagem(p) {
         var lib = !p && _pedMeta && _pedMeta.renda > 0 && _pedMeta.nota != null && Number(_pedMeta.nota) > NOTA_REPROVA ? _pedMeta : null;
-        var ok = p ? pedAprovados(p) : lib ? pedLiberados(Number(lib.renda)) : []; if (!ok.length) return '';
-        var nome = apPrimeiroNome(p ? p.nome : lib.nome), todos = ok.every(function (x) { return apEhIphone(x.nome); });
+        var ok = p ? pedAprovados(p) : lib ? pedLiberados(Number(lib.renda)) : [];
+        var neg = p ? pedProdutos(p).filter(function (x) { return x.estado === 'recusado'; }) : [];
+        if (!ok.length && !neg.length) return '';
+        var nome = apPrimeiroNome(p ? p.nome : lib.nome), ola = 'Olá' + (nome ? ' ' + nome : '') + ', tudo bem? 😊';
+        var negados = neg.map(function (x) { return '*' + x.nome + '*'; }).join(' e ');
+        if (!ok.length) {
+            var falta = pedAguardando(p).map(function (x) { return '*' + x.nome + '*'; }).join(' e ');
+            return ola + '\n' +
+                'Sobre o ' + negados + ': dessa vez não foi aprovado no seu cadastro 😞\n\n' +
+                (falta ? 'Ainda estou aguardando a resposta do ' + falta + '.\n\n' : '') +
+                'Mas calma, ainda dá pra resolver:\n' +
+                '✔ Outro modelo com parcela menor\n' +
+                '✔ Cartão de crédito em até 18x\n' +
+                '✔ Análise no nome de alguém próximo\n\n' +
+                'Quer que eu veja uma dessas opções pra você? 🤝';
+        }
+        var todos = ok.every(function (x) { return apEhIphone(x.nome); });
         var blocos = ok.map(function (x) {
             return apEmoji(x.nome) + ' *' + x.nome + '*\n' +
                 '💰 Entrada de ' + R$(x.entrada) + ' à vista\n' +
                 '💳 + ' + x.parcelas + 'x de ' + R$(x.parcela) + ' mensais no boleto';
         });
-        return 'Olá' + (nome ? ' ' + nome : '') + ', tudo bem? 😊📲\n' +
+        return ola + '📲\n' +
             'Boa notícia: seu cadastro foi *APROVADO* aqui na Workcell! ✅\n\n' +
             (ok.length > 1 ? 'Separei ' + (todos ? 'os iPhones' : 'os aparelhos') + ' que já estão liberados pra você 👇\n\n' : '') +
             blocos.join('\n\n') + '\n\n' +
+            (neg.length ? 'Sobre o ' + negados + ': esse não foi aprovado dessa vez.\n\n' : '') +
             '📌 *Como funciona:* a entrada é paga à vista e o restante vem em parcelas *mensais* no boleto.\n' +
             '✔ Aparelhos revisados e com garantia\n\n' +
             (ok.length > 1 ? 'Qual deles mais te agradou? Me fala aqui que eu já te passo os próximos passos 🤝🚀' : 'Posso já te passar os próximos passos? 🤝🚀');
@@ -7906,7 +7946,6 @@
         if (!key) return;
         _pedKey = key; _pedMeta = meta || null; _pedAddAberto = false; _pedForm = {}; _ppSel.p = []; _pedEnviando = false;
         openOverlay();
-        pedMarcarVisto(key);
         el('cs_ped_ov').classList.add('active');
         pedRender();
         var body = el('cs_ped_body'); if (body) body.scrollTop = 0;
@@ -7952,10 +7991,14 @@
     }
     function pedMsgCard(msg) {
         if (!msg) return '';
+        var aviso = '';
+        if (pedPendeAviso(_pedKey)) aviso = '<button type="button" class="cs-link" data-act="ped-avisei">Já avisei por outro meio</button>';
+        else if (pedDoVendedor(_ped[_pedKey]) && _ped[_pedKey].avisado >= _ped[_pedKey].tsResp)
+            aviso = '<div class="cs-avisado"><span><i class="bi bi-check-lg"></i> Cliente avisado</span><button type="button" class="cs-link" data-act="ped-desfazer">Desfazer</button></div>';
         return '<div class="cs-card cs-g-wpp"><span class="cs-lab">Mensagem para o cliente</span>' +
             '<div class="cs-wpp-txt" style="cursor:default">' + blocoTexto(msg).replace(/\*([^*\n<]+)\*/g, '<b>$1</b>') + '</div>' +
-            '<div class="cs-ap-btns"><button type="button" class="cs-btn cs-btn-pri" data-act="ped-copy"><i class="bi bi-clipboard"></i> Copiar texto do WhatsApp</button>' +
-            '<button type="button" class="cs-btn cs-btn-ghost" data-act="ped-wpp"><i class="bi bi-whatsapp"></i> WhatsApp</button></div></div>';
+            '<div class="cs-ap-btns"><button type="button" class="cs-btn cs-btn-pri" data-act="ped-wpp"><i class="bi bi-whatsapp"></i> Enviar no WhatsApp</button>' +
+            '<button type="button" class="cs-btn cs-btn-ghost" data-act="ped-copy"><i class="bi bi-clipboard"></i> Copiar texto</button></div>' + aviso + '</div>';
     }
     function pedHtmlVendedor(p) {
         var h = '', prods = p ? pedProdutos(p) : [], ag = p ? pedAguardando(p) : [];
@@ -8034,6 +8077,7 @@
                     (x.origem === 'gestor' ? '<span class="cs-g-note">Respondido por ' + esc(x.gestor || 'gestor') + ' · ' + esc(pedQuando(x.tsResp)) + '</span>' : '') + '</div>';
             }
         });
+        if (pedDoVendedor(p) && p.vendedor) h += pedMsgCard(pedMensagem(p));
         if (pedAguardando(p).length) {
             h += '<div class="cs-g-info"><i class="bi bi-info-circle"></i><span>Vale exatamente o que você digitar: o sistema não calcula juros aqui.</span></div>' +
                 '<button type="button" class="cs-btn cs-btn-pri cs-btn-big" id="cs_ped_resp" data-act="ped-resp"><i class="bi bi-check2-circle"></i> Enviar resposta ao vendedor</button>';
@@ -8102,8 +8146,10 @@
             pedRemoverProduto(key, b.getAttribute('data-pid')).then(function () { pedRender(); }).catch(function () { avisar('Não consegui cancelar agora. Tente de novo.'); });
         }
         else if (a === 'ped-esg') { _libOcultaEsg = !_libOcultaEsg; try { localStorage.setItem('ctwCsOcultaEsg', _libOcultaEsg ? '1' : '0'); } catch (e) {} pedRender(); }
-        else if (a === 'ped-copy') copiarTexto(pedMensagem(p), b);
-        else if (a === 'ped-wpp') { var m = pedMensagem(p); if (m) window.open(linkWhatsapp((p && p.tel) || (_pedMeta && _pedMeta.tel) || '', m), '_blank'); }
+        else if (a === 'ped-copy') { copiarTexto(pedMensagem(p), b); pedMarcarAvisado(key, true); }
+        else if (a === 'ped-wpp') { var m = pedMensagem(p); if (m) { window.open(linkWhatsapp((p && p.tel) || (_pedMeta && _pedMeta.tel) || '', m), '_blank'); pedMarcarAvisado(key, true); } }
+        else if (a === 'ped-avisei') pedMarcarAvisado(key, true);
+        else if (a === 'ped-desfazer') pedMarcarAvisado(key, false);
         else if (a === 'ped-dec') {
             var f = _pedForm[b.getAttribute('data-pid')]; if (!f) return;
             f.dec = b.getAttribute('data-v'); pedRender();
