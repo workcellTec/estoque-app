@@ -6866,12 +6866,21 @@
         var p = String(n || '').trim().split(/\s+/)[0] || '';
         return p ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : '';
     }
+    // Parcela da tabela acima da confortavel do cliente: o que passa (x numero de parcelas) vai para a entrada, que sobe ate terminar em 9
+    function apAjustar(a, renda, nota) {
+        var conf = Number(renda) > 0 && nota != null ? Math.floor(Number(renda) * tetoPct(Number(nota))) : 0;
+        var par = Number(a.parcela), n = parseInt(a.parcelas, 10);
+        if (!(conf > 0) || !(par > conf + 0.005) || !(n > 0)) return a;
+        var entrada = Math.round((Number(a.entrada) + (par - conf) * n) * 100) / 100;
+        return Object.assign({}, a, { entrada: Math.ceil((entrada - 9) / 10) * 10 + 9, parcela: conf, ajustada: true });
+    }
     function apRenda(job) { var r = job && job.dados ? Number(job.dados.rendaEstimada) : 0; return r > 0 ? r : 0; }
     function apLiberados(renda) { return (_aps || []).filter(function (a) { return a.ativo && a.rendaMin <= renda + 0.005; }); }
     function apBloqueados(renda) { return (_aps || []).filter(function (a) { return a.ativo && a.rendaMin > renda + 0.005; }); }
     function apSelecionados(job) {
         var sel = job.apSel || {};
-        return apLiberados(apRenda(job)).filter(function (a) { return sel[a.id] !== false; });
+        return apLiberados(apRenda(job)).filter(function (a) { return sel[a.id] !== false; })
+            .map(function (a) { return apAjustar(a, apRenda(job), job.dados.nota); });
     }
 
     // ── Mensagens para o cliente ──
@@ -6912,11 +6921,11 @@
 
     function apRenderBox(job) {
         var box = el('cs_ap_box'); if (!box || _view !== job) return;
-        var renda = apRenda(job), teto = renda * tetoPct(job.dados.nota);
+        var renda = apRenda(job);
         if (!job.apSel) job.apSel = {};
         var aberto = !!job.apAberto;
         box.classList.toggle('open', aberto);
-        var carregado = _aps !== null, lib = carregado ? apLiberados(renda) : [], bl = carregado ? apBloqueados(renda) : [];
+        var carregado = _aps !== null, lib = carregado ? apLiberados(renda).map(function (a) { return apAjustar(a, renda, job.dados.nota); }) : [], bl = carregado ? apBloqueados(renda) : [];
         var titulo = (lib.length && !lib.every(function (a) { return apEhIphone(a.nome); })) ? 'Aparelhos liberados' : 'iPhones liberados';
         var sub = !carregado ? (_apsErro ? 'Sem conexão para ler a tabela' : 'Carregando a tabela...') :
             !_aps.length ? 'Tabela ainda não cadastrada' :
@@ -6940,10 +6949,9 @@
             if (lib.length) {
                 h += '<div class="cs-ap-list">';
                 lib.forEach(function (a) {
-                    var alto = teto > 0 && a.parcela > teto + 0.005;
                     h += '<button type="button" class="cs-ap-row' + (job.apSel[a.id] !== false ? ' on' : '') + '" data-act="ap-sel" data-id="' + esc(a.id) + '" role="checkbox" aria-checked="' + (job.apSel[a.id] !== false) + '">' +
                         '<span class="cs-ap-ck"><i class="bi bi-check-lg"></i></span>' +
-                        '<span class="cs-ap-nm">' + esc(a.nome) + '<span class="cs-ap-sub">Entrada ' + R$(a.entrada) + (alto ? ' · <span class="w">parcela acima do confortável</span>' : '') + '</span></span>' +
+                        '<span class="cs-ap-nm">' + esc(a.nome) + '<span class="cs-ap-sub">Entrada ' + R$(a.entrada) + (a.ajustada ? ' · <span class="w">entrada ajustada</span>' : '') + '</span></span>' +
                         '<span class="cs-ap-par">' + a.parcelas + 'x ' + R$(a.parcela).replace('R$ ', '') + '</span></button>';
                 });
                 h += '</div>';
@@ -7415,12 +7423,13 @@
     }
 
     // ── Classificacao de um produto: na lista (e renda ok) responde sozinho; senao vai para o gestor ──
-    function pedClassificar(nome, apId, renda) {
+    function pedClassificar(nome, apId, renda, nota) {
         var alvo = pedNorm(nome), ap = null;
         (_aps || []).forEach(function (a) { if (!ap && a.ativo && ((apId && a.id === apId) || (alvo && pedNorm(a.nome) === alvo))) ap = a; });
         var x = { nome: ap ? ap.nome : String(nome || '').replace(/\s+/g, ' ').trim().slice(0, 80), apId: ap ? ap.id : null, ts: Date.now(), obs: null };
         if (ap && ap.rendaMin <= (Number(renda) || 0) + 0.005) {
-            x.estado = 'liberado'; x.origem = 'lista'; x.entrada = ap.entrada; x.parcelas = ap.parcelas; x.parcela = ap.parcela;
+            var v = apAjustar(ap, renda, nota);
+            x.estado = 'liberado'; x.origem = 'lista'; x.entrada = v.entrada; x.parcelas = v.parcelas; x.parcela = v.parcela;
         } else {
             x.estado = 'aguardando'; x.origem = null;
             if (ap) x.obs = 'Está na lista, mas pede renda a partir de ' + apRs(ap.rendaMin) + ' (renda do cliente: ' + ((Number(renda) || 0) > 0 ? apRs(Number(renda)) : 'não calculada') + ')';
@@ -7487,7 +7496,7 @@
                 if (d.reprovado) return null;
                 var prods = at.produtos || {}, novo = {};
                 Object.keys(prods).forEach(function (k) {
-                    var x = pedClassificar(prods[k].nome, prods[k].apId, meta.renda);
+                    var x = pedClassificar(prods[k].nome, prods[k].apId, meta.renda, meta.nota);
                     x.ts = prods[k].ts || now; novo[k] = x;
                 });
                 at.fase = 'ativo'; at.nome = meta.nome; at.nota = meta.nota; at.renda = meta.renda; at.resumo = meta.resumo || null;
@@ -7521,7 +7530,7 @@
                 var n = pedNorm(it.nome);
                 if (!n || tem[n]) { ignorados++; return; }
                 tem[n] = 1;
-                prods[pedNovoId()] = at.fase === 'analisando' ? { nome: it.nome, apId: it.apId || null, estado: 'analisando', ts: now } : pedClassificar(it.nome, it.apId, at.renda);
+                prods[pedNovoId()] = at.fase === 'analisando' ? { nome: it.nome, apId: it.apId || null, estado: 'analisando', ts: now } : pedClassificar(it.nome, it.apId, at.renda, at.nota);
             });
             at.produtos = prods; at.tsAtual = now;
             return at;
@@ -7903,13 +7912,14 @@
     // Analise sem pedido ("Ver o que aprova"): a lista e o que a renda libera (sem os esgotados, quando o dev sabe quais sao)
     var _libOcultaEsg = (function () { try { return localStorage.getItem('ctwCsOcultaEsg') !== '0'; } catch (e) { return true; } })();   // dev: esgotado fora da lista e do texto
     function pedEsgOculto(nome) { return _libOcultaEsg && ppSemEstoque(nome); }
-    function pedLiberados(renda) {
+    function pedLiberados(renda, nota) {
         return (_aps || []).filter(function (a) { return a.ativo && pedSituacao(a.nome, a.id, renda).st === 'lista' && !pedEsgOculto(a.nome); })
+            .map(function (a) { return apAjustar(a, renda, nota); })
             .sort(function (x, y) { return (Number(x.entrada) || 0) - (Number(y.entrada) || 0); });
     }
     function pedMensagem(p) {
         var lib = !p && _pedMeta && _pedMeta.renda > 0 && _pedMeta.nota != null && Number(_pedMeta.nota) > NOTA_REPROVA ? _pedMeta : null;
-        var ok = p ? pedAprovados(p) : lib ? pedLiberados(Number(lib.renda)) : [];
+        var ok = p ? pedAprovados(p) : lib ? pedLiberados(Number(lib.renda), lib.nota) : [];
         var neg = p ? pedProdutos(p).filter(function (x) { return x.estado === 'recusado'; }) : [];
         if (!ok.length && !neg.length) return '';
         var nome = apPrimeiroNome(p ? p.nome : lib.nome), ola = 'Olá' + (nome ? ' ' + nome : '') + ', tudo bem? 😊';
@@ -7974,15 +7984,16 @@
     }
 
     // Analise feita em "Ver o que aprova" (sem pedido): lista o que a renda do cliente libera, por familia
-    function pedLiberadosHtml(renda) {
+    function pedLiberadosHtml(renda, nota) {
         var h = '', temEsg = false;
         fFamilias().forEach(function (g) {
             g.l.forEach(function (a) { if (pedSituacao(a.nome, a.id, renda).st === 'lista' && ppSemEstoque(a.nome)) temEsg = true; });
             var l = g.l.filter(function (a) { return pedSituacao(a.nome, a.id, renda).st === 'lista' && !pedEsgOculto(a.nome); });
             if (!l.length) return;
+            l = l.map(function (a) { return apAjustar(a, renda, nota); });
             h += '<div class="cs-sh-lab">' + g.nome + ' · ' + l.length + '</div>' + l.map(function (a) {
                 var sem = ppSemEstoque(a.nome);
-                return '<div class="cs-lib' + (sem ? ' esgotado' : '') + '"><b>' + esc(a.nome) + '</b><small>' + (sem ? 'Sem estoque · ' : '') + fSub(a) + '</small></div>';
+                return '<div class="cs-lib' + (sem ? ' esgotado' : '') + '"><b>' + esc(a.nome) + '</b><small>' + (sem ? 'Sem estoque · ' : '') + fSub(a) + (a.ajustada ? ' · entrada ajustada' : '') + '</small></div>';
             }).join('');
         });
         if (!h) return '<div class="cs-card cs-g-lib"><div class="cs-up-h"><i class="bi bi-info-circle"></i><b>Nenhum modelo da lista para essa renda</b></div><div class="cs-hint left">Peça um produto abaixo: ele vai para o gestor.</div></div>';
@@ -8009,7 +8020,7 @@
             h += '<div class="cs-card cs-g-sum"><div class="cs-g-sum-n"><div><span>Nota</span><b class="' + corV + '">' + nt + '</b></div><div class="w"><span>Perfil</span><b>' + fx + '</b></div></div>' +
                 (nt > NOTA_REPROVA ? '<span class="cs-g-note"><b>Aprovado — pode vender</b></span>' : '') + (src.resumo ? '<span class="cs-g-note">' + esc(src.resumo) + '</span>' : '') + '</div>';
         }
-        if (lib) h += pedMsgCard(pedMensagem(p)) + pedLiberadosHtml(Number(lib.renda));
+        if (lib) h += pedMsgCard(pedMensagem(p)) + pedLiberadosHtml(Number(lib.renda), lib.nota);
         if (p && p.fase === 'analisando') {
             h += '<div class="cs-g-banner warn"><i class="bi bi-hourglass-split"></i><div><b>Analisando</b><span>Os produtos entram na avaliação assim que a análise terminar.</span></div></div>';
         } else if (ag.length) {

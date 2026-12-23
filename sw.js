@@ -1,7 +1,7 @@
 // sw.js — Central Workcell
 // Arquivo deve ficar na raiz do repositório (mesma pasta do index.html)
 
-const CACHE = 'ctw-427'; // Modo dev liga sozinho no login com senha; botão Desligar Dev no Mais
+const CACHE = 'ctw-428'; // CreditoScan: parcela acima da confortavel vai para a entrada
 
 // Arquivos do próprio app: baixados na instalação para o app abrir offline.
 const ARQUIVOS_DO_APP = [
