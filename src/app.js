@@ -71,7 +71,7 @@ window.teamProfilesList = teamProfilesList; // expõe desde o início
 
 // ── Perfil "Dev" + Módulo dev (trava por aparelho) ──
 // "Perfil dev" é a marca em Perfis e Usuários. Só isso NÃO basta: o aparelho também precisa estar com o Módulo dev ligado
-// (porta secreta na Administração, com senha). ctwEhDev() é a checagem única que o app inteiro usa: com o módulo desligado,
+// (liga sozinho ao entrar no perfil com senha; ou pela porta secreta na Administração). ctwEhDev() é a checagem única que o app inteiro usa: com o módulo desligado,
 // o perfil dev se comporta como um perfil comum. O módulo vale por 24h e se renova a cada conferência online;
 // cada aparelho ligado fica registrado em settings/devAparelhos/{id} e pode ser desligado de outro celular.
 const DEV_LS = 'ctwDevModulo';                    // { id, perfil, em, ate }
@@ -171,6 +171,7 @@ window.ctwDevLigar = async function() {
     if (!window.ctwPerfilDev()) throw new Error('Este perfil não é dev.');
     if (devEstado()) return;
     if (!isAuthReady || !db) throw new Error('Sem conexão com o banco. Tente de novo.');
+    const perfil = devNomePerfil();
     const id = Array.from(crypto.getRandomValues(new Uint8Array(8))).map(b => b.toString(16).padStart(2, '0')).join('');
     const agora = Date.now(), no = ref(db, `settings/devAparelhos/${id}`);
     try {
@@ -179,7 +180,8 @@ window.ctwDevLigar = async function() {
             new Promise((_, no2) => setTimeout(() => no2(new Error('Sem conexão com o banco. Tente de novo.')), 15000))
         ]);
     } catch (e) { remove(no).catch(() => {}); throw e; }     // se a gravação ainda chegar depois, o remove que vem na fila apaga
-    localStorage.setItem(DEV_LS, JSON.stringify({ id, perfil: devNomePerfil(), em: agora, ate: Math.min(agora + DEV_VALIDADE_MS, devCorte(agora)) }));
+    if (devNomePerfil() !== perfil) { remove(no).catch(() => {}); return; }   // saiu ou trocou de perfil enquanto gravava
+    localStorage.setItem(DEV_LS, JSON.stringify({ id, perfil, em: agora, ate: Math.min(agora + DEV_VALIDADE_MS, devCorte(agora)) }));
     window.ctwAplicarDev();
 };
 // Porta secreta (Administração → 7 toques no título das etiquetas). Para quem não é dev: silêncio total.
@@ -451,6 +453,10 @@ window.setProfileConfirmed = function(name) {
     localStorage.setItem(CTW_LOGIN_LS, String(Date.now()));
     window.ctwConferirSaidaDia();
     window.ctwAplicarDev();
+    // Perfil dev que entrou com senha: o módulo dev liga sozinho (sem senha de perfil, continua valendo a porta secreta)
+    if (Object.values(teamProfilesList || {}).some(p => p && p.name === name && p.dev === true && p.senha)) {
+        window.ctwDevLigar().catch(() => setTimeout(() => showCustomModal({ message: 'O modo dev não ligou. Confira a internet, saia e entre de novo.' }), 1500));
+    }
     ctwTextosIniciar();
     if (window.ctwCSWidget) window.ctwCSWidget.publicar();   // widget do CreditoScan acompanha o perfil
     

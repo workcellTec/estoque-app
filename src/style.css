@@ -1833,6 +1833,7 @@ tr, td, .card, .list-group-item {
 .ui-mute2 { color: var(--ui-tx2); }
 .ui-grow { flex: 1; min-width: 0; text-align: left; }
 .ui-cap { font-size: 13px; color: var(--ui-tx3); }
+.ui-devoff { flex: none; display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: #2fbf8c; color: #06251a; font: 700 12.5px 'Poppins', sans-serif; white-space: nowrap; }
 .ui-card { background: var(--card-bg); border: 1px solid var(--ui-cardbd); border-radius: var(--radius-card); box-shadow: var(--card-shadow); }
 .ui-inset { background: var(--secondary-color); border-radius: 18px; }
 .ui-lab { font-size: 13px; font-weight: 600; color: var(--ui-tx2); padding: 0 6px; margin: 20px 0 10px; text-align: left; display: flex; align-items: center; }
